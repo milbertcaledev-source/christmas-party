@@ -24,7 +24,11 @@ let photos: Photo[] = []
 let status: PhotoStatus = 'loading'
 let started = false
 let retry: number | null = null
+let poll: number | null = null
 let source: EventSource | null = null
+
+/** How often to fall back to polling when the event stream is not delivering. */
+const POLL_INTERVAL = 6000
 
 const listeners = new Set<() => void>()
 
@@ -33,16 +37,26 @@ function notify() {
 }
 
 function setPhotos(next: Photo[]) {
-  photos = next
-  status = 'ready'
+  // Polling returns the same list over and over; only notify on real changes.
+  const unchanged =
+    status === 'ready' &&
+    photos.length === next.length &&
+    photos.every((photo, index) => photo.id === next[index].id && photo.url === next[index].url)
+
+  if (!unchanged) {
+    photos = next
+    status = 'ready'
+    notify()
+  }
   if (retry !== null) {
     window.clearTimeout(retry)
     retry = null
   }
-  notify()
 }
 
 function setError() {
+  // Keep showing photos we already have; a failed poll should not blank the page.
+  if (photos.length) return
   status = 'error'
   notify()
   if (retry === null) {
@@ -53,7 +67,12 @@ function setError() {
   }
 }
 
+let refreshing = false
+
 async function refresh() {
+  if (refreshing) return
+  refreshing = true
+
   try {
     const response = await fetch('/api/photos', { cache: 'no-store' })
     if (!response.ok) throw new Error(String(response.status))
@@ -63,7 +82,22 @@ async function refresh() {
     setPhotos(list as Photo[])
   } catch {
     setError()
+  } finally {
+    refreshing = false
   }
+}
+
+/**
+ * Some hosts sit behind a proxy that buffers or never opens a streaming
+ * response, which leaves the display stuck until a reload. Polling keeps it in
+ * sync regardless; when SSE does work it is still what makes things instant.
+ */
+function startPolling() {
+  if (poll !== null) return
+
+  poll = window.setInterval(() => {
+    if (document.visibilityState === 'visible') void refresh()
+  }, POLL_INTERVAL)
 }
 
 function connect() {
@@ -101,6 +135,15 @@ function start() {
   started = true
   void refresh()
   connect()
+  startPolling()
+
+  // Catch up as soon as the display is looked at again, or the network returns.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refresh()
+  })
+  window.addEventListener('focus', () => void refresh())
+  window.addEventListener('online', () => void refresh())
+  window.addEventListener('pageshow', () => void refresh())
 }
 
 function subscribe(listener: () => void) {
