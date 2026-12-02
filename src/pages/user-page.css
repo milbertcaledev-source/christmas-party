@@ -1,0 +1,336 @@
+/* ---------------------------------------------------------------
+   /user — the upload page, built phone-first.
+   --------------------------------------------------------------- */
+
+.user-page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+  width: min(38rem, 100%);
+  margin: 0 auto;
+  padding: 2.2rem 1.15rem calc(2rem + env(safe-area-inset-bottom));
+  color: #f4e6c6;
+  background:
+    radial-gradient(900px 620px at 12% -10%, rgba(255, 176, 76, 0.16), transparent 62%),
+    radial-gradient(760px 560px at 92% 110%, rgba(190, 40, 52, 0.18), transparent 64%),
+    radial-gradient(1200px 900px at 50% 40%, #131b2e 0%, #090e1a 58%, #05070d 100%);
+}
+
+.user-glow {
+  position: fixed;
+  inset: -20% -30% auto;
+  height: 60vh;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 190, 100, 0.16), transparent);
+  animation: user-breathe 12s ease-in-out infinite;
+}
+
+.user-header {
+  text-align: center;
+}
+
+.user-eyebrow {
+  font-family: 'Cinzel', serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(255, 216, 158, 0.72);
+}
+
+.user-title {
+  margin-top: 0.6rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(2rem, 9vw, 2.9rem);
+  line-height: 1.05;
+  background: linear-gradient(100deg, #f7d79a 12%, #fff6df 38%, #e9b45e 62%, #ffe4b0 88%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: user-shimmer 9s linear infinite;
+}
+
+.user-sub {
+  margin-top: 0.65rem;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: rgba(244, 230, 200, 0.62);
+}
+
+.user-sub a {
+  color: #ffd98f;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 217, 143, 0.4);
+}
+
+/* ---------------------------- dropzone ---------------------------- */
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem 0.9rem;
+  border: 1px dashed rgba(255, 208, 130, 0.42);
+  border-radius: 1.15rem;
+  background: linear-gradient(180deg, rgba(255, 214, 150, 0.07), rgba(255, 214, 150, 0.02));
+  text-align: center;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.dropzone.is-dragging {
+  border-color: rgba(255, 224, 166, 0.85);
+  background: linear-gradient(180deg, rgba(255, 214, 150, 0.16), rgba(255, 214, 150, 0.05));
+}
+
+.dropzone.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.pick-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.9rem 0.6rem 0.95rem;
+  border: 1px solid rgba(255, 208, 130, 0.26);
+  border-radius: 0.9rem;
+  background: linear-gradient(180deg, rgba(255, 214, 150, 0.1), rgba(255, 214, 150, 0.03));
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pick-option.is-primary {
+  border-color: rgba(255, 210, 136, 0.45);
+  background: linear-gradient(180deg, rgba(255, 206, 128, 0.18), rgba(255, 176, 70, 0.06));
+}
+
+.pick-option:hover,
+.pick-option:focus-within {
+  border-color: rgba(255, 224, 166, 0.8);
+}
+
+.pick-option:active {
+  transform: scale(0.98);
+}
+
+.pick-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pick-icon {
+  font-size: 1.3rem;
+  line-height: 1;
+  color: #ffd98f;
+  text-shadow: 0 0 16px rgba(255, 190, 90, 0.8);
+}
+
+.pick-option.is-primary .pick-icon {
+  animation: user-twinkle 3.4s ease-in-out infinite;
+}
+
+.pick-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffe3b4;
+}
+
+.pick-hint {
+  font-size: 0.78rem;
+  color: rgba(244, 230, 200, 0.45);
+}
+
+.dropzone-hint {
+  font-size: 0.8rem;
+  text-align: center;
+  color: rgba(244, 230, 200, 0.45);
+}
+
+/* A camera only makes sense on touch devices, so desktop just sees gallery. */
+@media (hover: hover) and (pointer: fine) {
+  .pick-option.is-camera {
+    display: none;
+  }
+}
+
+.user-message {
+  margin: -0.4rem 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 208, 130, 0.28);
+  background: rgba(255, 208, 130, 0.08);
+  font-size: 0.9rem;
+  text-align: center;
+  color: #ffe6bc;
+}
+
+/* ---------------------------- shelf ---------------------------- */
+
+.user-shelf {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.shelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.shelf-head h2 {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.8);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 0.92rem;
+  font-style: italic;
+  color: rgba(255, 180, 168, 0.9);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 208, 130, 0.24);
+  background: #0b1120;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.thumb-remove {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 230, 190, 0.3);
+  border-radius: 50%;
+  background: rgba(8, 11, 19, 0.72);
+  color: #ffe6bc;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.thumb-remove:hover {
+  background: rgba(190, 40, 52, 0.85);
+  border-color: rgba(255, 160, 150, 0.6);
+}
+
+.user-message.is-error {
+  border-color: rgba(255, 140, 130, 0.4);
+  background: rgba(190, 40, 52, 0.16);
+  color: #ffd2cb;
+}
+
+.user-message code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.85em;
+}
+
+.user-footnote {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: center;
+  color: rgba(244, 230, 200, 0.38);
+}
+
+@keyframes user-shimmer {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 220% 50%;
+  }
+}
+
+@keyframes user-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(2%) scale(1.06);
+  }
+}
+
+@keyframes user-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(45deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-glow,
+  .user-title,
+  .dropzone-mark {
+    animation: none;
+  }
+}

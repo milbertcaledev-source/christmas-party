@@ -1,0 +1,164 @@
+/* Cursor light and spark bursts for the welcome display. */
+
+.mouse-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ---------------------------- cursor light ---------------------------- */
+
+.cursor-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(closest-side, rgba(255, 244, 213, 0.3), rgba(255, 190, 92, 0.16) 42%, transparent 72%);
+  transition: opacity 700ms ease;
+  will-change: transform;
+}
+
+.cursor-glow.is-live {
+  opacity: 1;
+}
+
+.cursor-glow::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbee 0%, rgba(255, 219, 150, 0.85) 45%, transparent 72%);
+  box-shadow: 0 0 16px rgba(255, 214, 140, 0.85);
+}
+
+/* ---------------------------- mouse trail ---------------------------- */
+
+.mouse-bursts {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.trail-spark,
+.click-spark {
+  position: absolute;
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe9 0%, rgba(255, 209, 128, 0.95) 38%, rgba(255, 158, 54, 0) 74%);
+  box-shadow: 0 0 10px rgba(255, 200, 110, 0.7);
+  will-change: transform, opacity;
+}
+
+.trail-spark {
+  animation: trail-fade 900ms ease-out forwards;
+}
+
+.trail-spark.is-star,
+.click-spark.is-star {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #fff0c2;
+  font-size: var(--size, 12px);
+  line-height: 1;
+  text-shadow: 0 0 14px rgba(255, 208, 130, 0.95);
+}
+
+.trail-spark.is-star::before,
+.click-spark.is-star::before {
+  content: '✦';
+  display: block;
+}
+
+@keyframes trail-fade {
+  from {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1) rotate(var(--tilt, 0deg));
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 30px)) scale(0.3) rotate(var(--tilt, 0deg));
+  }
+}
+
+/* ----------------------------- click burst ---------------------------- */
+
+.click-flash {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 246, 220, 0.5), rgba(255, 190, 90, 0.22) 46%, transparent 72%);
+  transform: translate(-50%, -50%);
+  animation: click-flash 620ms ease-out forwards;
+}
+
+.click-ring {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border: 2px solid rgba(255, 214, 146, 0.8);
+  border-radius: 50%;
+  box-shadow: 0 0 22px rgba(255, 188, 96, 0.45);
+  transform: translate(-50%, -50%);
+  animation: click-ring 780ms cubic-bezier(0.16, 0.7, 0.3, 1) forwards;
+}
+
+.click-spark {
+  animation: click-spark 780ms cubic-bezier(0.16, 0.7, 0.3, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes click-flash {
+  from {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+}
+
+@keyframes click-ring {
+  from {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+}
+
+@keyframes click-spark {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(0.2)
+      rotate(var(--spin, 0deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mouse-fx {
+    display: none;
+  }
+}
