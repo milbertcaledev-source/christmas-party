@@ -14,6 +14,8 @@ export type Photo = {
   width: number | null
   height: number | null
   bytes?: number
+  /** True when this device uploaded the photo, so only it may remove it. */
+  mine?: boolean
 }
 
 export type PhotoStatus = 'loading' | 'ready' | 'error'
@@ -29,6 +31,30 @@ let source: EventSource | null = null
 
 /** How often to fall back to polling when the event stream is not delivering. */
 const POLL_INTERVAL = 6000
+
+const OWNER_KEY = 'liwanag.photo-owner'
+
+/**
+ * An anonymous per-browser id. The server records it with every upload and
+ * refuses deletes from any other device, so nobody can remove someone else's
+ * photo. Clearing site data makes this browser a new device.
+ */
+const deviceId = (() => {
+  try {
+    const saved = window.localStorage.getItem(OWNER_KEY)
+    if (saved) return saved
+    const created =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    window.localStorage.setItem(OWNER_KEY, created)
+    return created
+  } catch {
+    return 'unknown-device'
+  }
+})()
+
+const ownerHeaders = { 'x-photo-owner': deviceId }
 
 const listeners = new Set<() => void>()
 
@@ -74,7 +100,7 @@ async function refresh() {
   refreshing = true
 
   try {
-    const response = await fetch('/api/photos', { cache: 'no-store' })
+    const response = await fetch('/api/photos', { cache: 'no-store', headers: ownerHeaders })
     if (!response.ok) throw new Error(String(response.status))
     const data: unknown = await response.json()
     const list = (data as { photos?: unknown }).photos
@@ -102,7 +128,7 @@ function startPolling() {
 
 function connect() {
   source?.close()
-  source = new EventSource('/api/events')
+  source = new EventSource(`/api/events?owner=${encodeURIComponent(deviceId)}`)
 
   source.onmessage = (event) => {
     let message: { type?: string; photos?: Photo[]; photo?: Photo; id?: string }
@@ -207,7 +233,7 @@ async function uploadPhoto(file: File): Promise<Photo> {
 
   const response = await fetch(`/api/photos?${params}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'image/jpeg' },
+    headers: { 'Content-Type': 'image/jpeg', ...ownerHeaders },
     body: blob,
   })
 
@@ -260,12 +286,48 @@ export async function addPhotos(
   return { added, failed }
 }
 
-export async function removePhoto(id: string) {
+/** Removes one of this device's photos. Returns an error message on refusal. */
+export async function removePhoto(id: string): Promise<string | null> {
+  const target = photos.find((photo) => photo.id === id)
+  if (target?.mine === false) return 'You can only remove photos you added.'
+
+  const previous = photos
   setPhotos(photos.filter((photo) => photo.id !== id))
-  await fetch(`/api/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
+
+  try {
+    const response = await fetch(`/api/photos/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: ownerHeaders,
+    })
+    if (!response.ok) {
+      const message = await response
+        .json()
+        .then((data: unknown) => (data as { error?: string }).error)
+        .catch(() => null)
+      setPhotos(previous)
+      return message ?? 'That photo could not be removed.'
+    }
+    return null
+  } catch {
+    setPhotos(previous)
+    return 'That photo could not be removed.'
+  }
 }
 
-export async function clearPhotos() {
-  setPhotos([])
-  await fetch('/api/photos', { method: 'DELETE' }).catch(() => {})
+/** Clears only this device's photos; other devices keep theirs. */
+export async function clearPhotos(): Promise<string | null> {
+  const previous = photos
+  setPhotos(photos.filter((photo) => photo.mine === false))
+
+  try {
+    const response = await fetch('/api/photos', { method: 'DELETE', headers: ownerHeaders })
+    if (!response.ok) {
+      setPhotos(previous)
+      return 'Your photos could not be removed.'
+    }
+    return null
+  } catch {
+    setPhotos(previous)
+    return 'Your photos could not be removed.'
+  }
 }

@@ -54,11 +54,41 @@ function saveManifest() {
 
 /* ------------------------------- realtime ------------------------------- */
 
-const clients = new Set()
+// Each open stream is paired with the browser that opened it, so every client
+// can be told which photos are its own.
+const clients = new Map()
+
+/**
+ * Photos keep their owner on disk but only reveal whether it is yours.
+ * Older photos, saved before owners were recorded, belong to nobody and so are
+ * removable from no device.
+ */
+function publicPhoto(photo, owner) {
+  const { owner: photoOwner, ...rest } = photo
+  return { ...rest, mine: Boolean(photoOwner) && photoOwner === owner }
+}
+
+/** The device token sent with uploads and deletes; empty for anonymous calls. */
+function ownerOf(req, url) {
+  const header = req.headers['x-photo-owner']
+  const value = Array.isArray(header) ? header[0] : header
+  return String(value || url.searchParams.get('owner') || '').slice(0, 100)
+}
+
+function shape(message, owner) {
+  if (message.type === 'photos') {
+    return { ...message, photos: message.photos.map((photo) => publicPhoto(photo, owner)) }
+  }
+  if (message.type === 'added') {
+    return { ...message, photo: publicPhoto(message.photo, owner) }
+  }
+  return message
+}
 
 function broadcast(message) {
-  const payload = `data: ${JSON.stringify(message)}\n\n`
-  for (const client of clients) client.write(payload)
+  for (const [client, owner] of clients) {
+    client.write(`data: ${JSON.stringify(shape(message, owner))}\n\n`)
+  }
 }
 
 /* -------------------------------- helpers -------------------------------- */
@@ -116,6 +146,7 @@ async function uploadPhoto(req, res, url) {
     return
   }
 
+  const owner = ownerOf(req, url)
   const body = await readBody(req)
   // Every upload from the page is a JPEG produced by the canvas compressor.
   if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8) {
@@ -135,6 +166,7 @@ async function uploadPhoto(req, res, url) {
     width: Number(url.searchParams.get('w')) || null,
     height: Number(url.searchParams.get('h')) || null,
     bytes: body.length,
+    owner,
   }
 
   const photos = await loadManifest()
@@ -142,35 +174,58 @@ async function uploadPhoto(req, res, url) {
   await saveManifest()
   broadcast({ type: 'added', photo })
 
-  json(res, 201, { photo })
+  json(res, 201, { photo: publicPhoto(photo, owner) })
 }
 
-async function deletePhoto(res, id) {
+async function deletePhoto(req, res, url, id) {
+  const owner = ownerOf(req, url)
   const photos = await loadManifest()
-  const next = photos.filter((photo) => photo.id !== id)
-  if (next.length !== photos.length) {
-    manifest = next
-    await saveManifest()
-    await fs.unlink(path.join(uploadsDir, `${id}.jpg`)).catch(() => {})
-    broadcast({ type: 'removed', id })
+  const photo = photos.find((item) => item.id === id)
+
+  if (!photo) {
+    json(res, 200, { ok: true })
+    return
   }
-  json(res, 200, { ok: true })
-}
 
-async function clearPhotos(res) {
-  manifest = []
+  // A photo belongs to the device that uploaded it; everyone else can look.
+  if (photo.owner && photo.owner !== owner) {
+    json(res, 403, { error: 'You can only remove photos you added.' })
+    return
+  }
+
+  manifest = photos.filter((item) => item.id !== id)
   await saveManifest()
-  const files = await fs.readdir(uploadsDir).catch(() => [])
-  await Promise.all(
-    files
-      .filter((file) => file.endsWith('.jpg'))
-      .map((file) => fs.unlink(path.join(uploadsDir, file)).catch(() => {})),
-  )
-  broadcast({ type: 'photos', photos: [] })
+  await fs.unlink(path.join(uploadsDir, `${id}.jpg`)).catch(() => {})
+  broadcast({ type: 'removed', id })
   json(res, 200, { ok: true })
 }
 
-async function streamEvents(req, res) {
+/** Only the caller's own photos; other devices keep theirs. */
+async function clearPhotos(req, res, url) {
+  const owner = ownerOf(req, url)
+  const photos = await loadManifest()
+  const removable = photos.filter((photo) => Boolean(photo.owner) && photo.owner === owner)
+
+  if (!removable.length) {
+    json(res, 200, { ok: true, removed: 0 })
+    return
+  }
+
+  manifest = photos.filter((photo) => !removable.includes(photo))
+  await saveManifest()
+
+  await Promise.all(
+    removable.map((photo) =>
+      fs.unlink(path.join(uploadsDir, `${photo.id}.jpg`)).catch(() => {}),
+    ),
+  )
+  for (const photo of removable) broadcast({ type: 'removed', id: photo.id })
+
+  json(res, 200, { ok: true, removed: removable.length })
+}
+
+async function streamEvents(req, res, url) {
+  const owner = ownerOf(req, url)
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-store, no-transform',
@@ -180,9 +235,9 @@ async function streamEvents(req, res) {
   res.write(': connected\n\n')
 
   const photos = await loadManifest()
-  res.write(`data: ${JSON.stringify({ type: 'photos', photos })}\n\n`)
+  res.write(`data: ${JSON.stringify(shape({ type: 'photos', photos }, owner))}\n\n`)
 
-  clients.add(res)
+  clients.set(res, owner)
   const heartbeat = setInterval(() => res.write(': ping\n\n'), 20000)
 
   req.on('close', () => {
@@ -257,7 +312,9 @@ async function handle(req, res) {
 
   if (pathname === '/api/photos') {
     if (req.method === 'GET') {
-      json(res, 200, { photos: await loadManifest() })
+      const owner = ownerOf(req, url)
+      const photos = (await loadManifest()).map((photo) => publicPhoto(photo, owner))
+      json(res, 200, { photos })
       return
     }
     if (req.method === 'POST') {
@@ -265,7 +322,7 @@ async function handle(req, res) {
       return
     }
     if (req.method === 'DELETE') {
-      await clearPhotos(res)
+      await clearPhotos(req, res, url)
       return
     }
     json(res, 405, { error: 'Method not allowed' })
@@ -273,12 +330,17 @@ async function handle(req, res) {
   }
 
   if (pathname.startsWith('/api/photos/') && req.method === 'DELETE') {
-    await deletePhoto(res, decodeURIComponent(pathname.slice('/api/photos/'.length)))
+    await deletePhoto(
+      req,
+      res,
+      url,
+      decodeURIComponent(pathname.slice('/api/photos/'.length)),
+    )
     return
   }
 
   if (pathname === '/api/events') {
-    await streamEvents(req, res)
+    await streamEvents(req, res, url)
     return
   }
 

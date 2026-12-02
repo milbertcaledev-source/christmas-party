@@ -11,7 +11,7 @@
   gap: 1.35rem;
   width: min(38rem, 100%);
   margin: 0 auto;
-  padding: 2.2rem 1.15rem calc(2rem + env(safe-area-inset-bottom));
+  padding: 0 1.15rem calc(1rem + env(safe-area-inset-bottom));
   color: #f4e6c6;
   background:
     radial-gradient(900px 620px at 12% -10%, rgba(255, 176, 76, 0.16), transparent 62%),
@@ -30,7 +30,19 @@
 }
 
 .user-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 2.2rem 0 0.7rem;
   text-align: center;
+  background: linear-gradient(to bottom, rgba(6, 8, 14, 0.94) 62%, rgba(6, 8, 14, 0));
+  transition: transform 0.28s ease, opacity 0.28s ease;
+}
+
+.user-header.is-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .user-eyebrow {
@@ -285,13 +297,18 @@
   font-size: 0.85em;
 }
 
+/* Pinned to the bottom of the screen so it never scrolls out of view. */
 .user-footnote {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   margin-top: auto;
-  padding-top: 0.6rem;
+  padding: 0.85rem 0 0.5rem;
   font-size: 0.8rem;
   line-height: 1.5;
   text-align: center;
-  color: rgba(244, 230, 200, 0.38);
+  color: rgba(244, 230, 200, 0.45);
+  background: linear-gradient(to top, #05070d 62%, rgba(5, 7, 13, 0));
 }
 
 @keyframes user-shimmer {

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   addPhotos,
   clearPhotos,
@@ -14,8 +14,27 @@ export default function UserPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [barHidden, setBarHidden] = useState(false)
 
   const busy = progress !== null
+  const hasOwnPhotos = photos.some((photo) => photo.mine !== false)
+
+  // The title bar slides away while scrolling down and comes back on the way up.
+  useEffect(() => {
+    let last = window.scrollY
+
+    const onScroll = () => {
+      const current = window.scrollY
+      const delta = current - last
+      if (Math.abs(delta) < 4) return
+
+      setBarHidden(delta > 0 && current > 90)
+      last = current
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   const handleFiles = useCallback(
     async (fileList: FileList | null) => {
@@ -42,7 +61,7 @@ export default function UserPage() {
     <main className="user-page">
       <div className="user-glow" aria-hidden="true" />
 
-      <header className="user-header">
+      <header className={`user-header${barHidden ? ' is-hidden' : ''}`}>
         <p className="user-eyebrow">Christmas Go LG 2026</p>
         <h1 className="user-title">Share your photos</h1>
         <p className="user-sub">
@@ -124,16 +143,16 @@ export default function UserPage() {
               ? `${photos.length} photo${photos.length > 1 ? 's' : ''}`
               : 'No photos yet'}
           </h2>
-          {photos.length > 0 && (
+          {hasOwnPhotos && (
             <button
               type="button"
               className="link-button"
               onClick={() => {
                 setMessage(null)
-                void clearPhotos()
+                void clearPhotos().then((error) => setMessage(error))
               }}
             >
-              Remove all
+              Remove my photos
             </button>
           )}
         </div>
@@ -143,14 +162,20 @@ export default function UserPage() {
             {photos.map((photo) => (
               <li key={photo.id} className="thumb">
                 <img src={photo.url} alt={photo.name} loading="lazy" decoding="async" />
-                <button
-                  type="button"
-                  className="thumb-remove"
-                  aria-label={`Remove ${photo.name}`}
-                  onClick={() => void removePhoto(photo.id)}
-                >
-                  ×
-                </button>
+                {/* Only the device that uploaded a photo can remove it. */}
+                {photo.mine !== false && (
+                  <button
+                    type="button"
+                    className="thumb-remove"
+                    aria-label={`Remove ${photo.name}`}
+                    onClick={() => {
+                      setMessage(null)
+                      void removePhoto(photo.id).then((error) => setMessage(error))
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -159,7 +184,7 @@ export default function UserPage() {
 
       <p className="user-footnote">
         Photos are saved on the computer running the display and appear there straight away — no
-        limit on how many you add.
+        limit on how many you add. Only the device that added a photo can remove it.
       </p>
     </main>
   )

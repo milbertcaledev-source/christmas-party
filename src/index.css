@@ -15,16 +15,19 @@ html,
 body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
+  min-height: 100svh;
   background: #05070d;
 }
 
+/* `clip` hides sideways overflow without making the body a scroll container.
+   With `hidden`, Android Chrome scrolls the body instead of the document and
+   then refuses to collapse its address bar. */
 body {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 #root {
-  min-height: 100vh;
+  min-height: 100svh;
 }
 
 p,
