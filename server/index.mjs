@@ -52,6 +52,68 @@ function saveManifest() {
   return manifestWrite
 }
 
+/* --------------------------------- raffle -------------------------------- */
+
+/**
+ * The Blessing Dip: a name list, confirmation, and one winner at a time.
+ * All of it lives on disk so a refresh never loses the list, and every change
+ * is pushed to the big screen over the same event stream as the photos.
+ */
+const rafflePath = path.join(uploadsDir, 'raffle.json')
+let raffle = null
+let raffleWrite = Promise.resolve()
+
+const cleanName = (value) =>
+  String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+
+async function loadRaffle() {
+  if (raffle) return raffle
+  try {
+    const parsed = JSON.parse(await fs.readFile(rafflePath, 'utf8'))
+    const drawn = Array.isArray(parsed.drawn) ? parsed.drawn.map(cleanName).filter(Boolean) : []
+    const binned = new Set(drawn)
+    const names = Array.isArray(parsed.names)
+      ? parsed.names.map(cleanName).filter(Boolean)
+      : []
+
+    raffle = {
+      // A name lives in the dip or in the bin, never both. This also repairs
+      // state saved before draws started removing the winner from the list.
+      names: names.filter((name) => !binned.has(name)),
+      confirmed: parsed.confirmed === true,
+      drawn,
+      winner:
+        parsed.winner && typeof parsed.winner.name === 'string' ? parsed.winner : null,
+    }
+  } catch {
+    raffle = { names: [], confirmed: false, drawn: [], winner: null }
+  }
+  return raffle
+}
+
+function saveRaffle() {
+  const snapshot = JSON.stringify(raffle, null, 2)
+  raffleWrite = raffleWrite
+    .then(async () => {
+      await fs.mkdir(uploadsDir, { recursive: true })
+      await fs.writeFile(rafflePath, snapshot)
+    })
+    .catch((error) => console.error('[raffle] could not save:', error))
+  return raffleWrite
+}
+
+function publicRaffle() {
+  const { names, confirmed, drawn, winner } = raffle
+  return { names, confirmed, drawn, winner }
+}
+
+function publishRaffle() {
+  broadcast({ type: 'raffle', raffle: publicRaffle() })
+}
+
 /* ------------------------------- realtime ------------------------------- */
 
 // Each open stream is paired with the browser that opened it, so every client
@@ -138,6 +200,145 @@ const MIME = {
 }
 
 /* --------------------------------- API ---------------------------------- */
+
+/** Reads a small JSON body; `null` means it was not valid JSON. */
+async function readJsonBody(req) {
+  const body = await readBody(req)
+  if (!body.length) return {}
+  try {
+    return JSON.parse(body.toString('utf8'))
+  } catch {
+    return null
+  }
+}
+
+async function setRaffleNames(req, res) {
+  const body = await readJsonBody(req)
+  if (!body || !Array.isArray(body.names)) {
+    json(res, 400, { error: 'Send a list of names.' })
+    return
+  }
+
+  // Trim, drop blanks, and collapse repeated names so nobody is listed twice.
+  const names = []
+  const seen = new Set()
+  for (const raw of body.names.slice(0, 500)) {
+    const name = cleanName(raw)
+    const key = name.toLowerCase()
+    if (!name || seen.has(key)) continue
+    seen.add(key)
+    names.push(name)
+  }
+
+  const state = await loadRaffle()
+  state.names = names
+  // A different list has to be confirmed again before anyone can be drawn.
+  state.confirmed = false
+  state.winner = null
+  // A drawn name that is typed back into the list leaves the recycle bin.
+  state.drawn = state.drawn.filter((name) => !names.includes(name))
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function confirmRaffle(req, res) {
+  const state = await loadRaffle()
+  if (!state.names.length) {
+    json(res, 409, { error: 'Add some names first.' })
+    return
+  }
+
+  state.confirmed = true
+  state.winner = null
+  // The recycle bin keeps its history; only the active list is confirmed.
+  state.drawn = state.drawn.filter((name) => !state.names.includes(name))
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function drawRaffle(req, res) {
+  const state = await loadRaffle()
+  if (!state.confirmed) {
+    json(res, 409, { error: 'Confirm the name list first.' })
+    return
+  }
+
+  if (!state.names.length) {
+    json(res, 409, { error: 'Everyone has been drawn — restore a name from the recycle bin.' })
+    return
+  }
+
+  const name = state.names[Math.floor(Math.random() * state.names.length)]
+  state.winner = { id: randomUUID(), name, at: Date.now() }
+  // The winner leaves the dip until the admin puts them back in the bin.
+  state.names = state.names.filter((item) => item !== name)
+  state.drawn = [...state.drawn, name]
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function binRaffleName(req, res) {
+  const body = await readJsonBody(req)
+  const name = cleanName(body?.name)
+
+  if (!name) {
+    json(res, 400, { error: 'Which name should leave the dip?' })
+    return
+  }
+
+  const state = await loadRaffle()
+  if (!state.names.includes(name)) {
+    json(res, 409, { error: `${name} is not in the dip.` })
+    return
+  }
+
+  state.names = state.names.filter((item) => item !== name)
+  if (!state.drawn.includes(name)) state.drawn = [...state.drawn, name]
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function restoreRaffleName(req, res) {
+  const body = await readJsonBody(req)
+  const name = cleanName(body?.name)
+
+  if (!name) {
+    json(res, 400, { error: 'Which name should go back in?' })
+    return
+  }
+
+  const state = await loadRaffle()
+  if (!state.drawn.includes(name)) {
+    json(res, 409, { error: `${name} was not in the recycle bin.` })
+    return
+  }
+
+  state.drawn = state.drawn.filter((item) => item !== name)
+  if (!state.names.includes(name)) state.names.push(name)
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function resetRaffle(req, res) {
+  const body = (await readJsonBody(req)) ?? {}
+  const state = await loadRaffle()
+
+  state.winner = null
+  if (body.newRound === true) {
+    // Everyone goes back into the dip and the bin starts empty again.
+    state.names = [...new Set([...state.names, ...state.drawn])]
+    state.drawn = []
+  }
+
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
 
 async function uploadPhoto(req, res, url) {
   const type = String(req.headers['content-type'] ?? '')
@@ -236,6 +437,9 @@ async function streamEvents(req, res, url) {
 
   const photos = await loadManifest()
   res.write(`data: ${JSON.stringify(shape({ type: 'photos', photos }, owner))}\n\n`)
+
+  const currentRaffle = await loadRaffle()
+  res.write(`data: ${JSON.stringify({ type: 'raffle', raffle: currentRaffle })}\n\n`)
 
   clients.set(res, owner)
   const heartbeat = setInterval(() => res.write(': ping\n\n'), 20000)
@@ -339,6 +543,45 @@ async function handle(req, res) {
     return
   }
 
+  if (pathname === '/api/raffle') {
+    if (req.method === 'GET') {
+      await loadRaffle()
+      json(res, 200, { raffle: publicRaffle() })
+      return
+    }
+    if (req.method === 'PUT') {
+      await setRaffleNames(req, res)
+      return
+    }
+    json(res, 405, { error: 'Method not allowed' })
+    return
+  }
+
+  if (pathname === '/api/raffle/confirm' && req.method === 'POST') {
+    await confirmRaffle(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/draw' && req.method === 'POST') {
+    await drawRaffle(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/bin' && req.method === 'POST') {
+    await binRaffleName(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/restore' && req.method === 'POST') {
+    await restoreRaffleName(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/reset' && req.method === 'POST') {
+    await resetRaffle(req, res)
+    return
+  }
+
   if (pathname === '/api/events') {
     await streamEvents(req, res, url)
     return
@@ -388,5 +631,6 @@ if (!isProd) {
 httpServer.listen(port, () => {
   console.log(`\n  Liwanag ng Pasko — Christmas Go LG 2026`)
   console.log(`  display : http://localhost:${port}/`)
-  console.log(`  upload  : http://localhost:${port}/user\n`)
+  console.log(`  upload  : http://localhost:${port}/user`)
+  console.log(`  admin   : http://localhost:${port}/admin\n`)
 })

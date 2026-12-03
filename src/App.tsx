@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import MouseEffects from './components/MouseEffects'
 import Parol from './components/Parol'
 import PhotoSlideshow from './components/PhotoSlideshow'
+import RaffleReveal from './components/RaffleReveal'
+import { useRaffle } from './lib/raffleStore'
 import './App.css'
 
 type Spark = {
@@ -48,6 +50,7 @@ const PAROLS = [
 function App() {
   const [idle, setIdle] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const raffle = useRaffle()
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) {
@@ -278,6 +281,8 @@ function App() {
       </footer>
 
       <MouseEffects />
+
+      <RaffleReveal winner={raffle.winner} />
 
       <div className="screen-controls">
         <a className="screen-link" href="/user">

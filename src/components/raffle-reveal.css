@@ -1,0 +1,613 @@
+/* ---------------------------------------------------------------
+   The Blessing Dip — the gift-box reveal on the big screen.
+   --------------------------------------------------------------- */
+
+.reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: #f6e8c8;
+}
+
+.reveal-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(closest-side at 50% 46%, rgba(255, 190, 100, 0.16), transparent 70%),
+    radial-gradient(120% 96% at 50% 44%, rgba(10, 13, 22, 0.72), rgba(3, 5, 10, 0.94) 78%);
+  backdrop-filter: blur(7px);
+  animation: reveal-fade 0.7s ease both;
+}
+
+.reveal-stage {
+  position: relative;
+  z-index: 2;
+  width: min(94vw, 1400px);
+  height: min(82vh, 760px);
+  display: grid;
+  place-items: center;
+}
+
+.reveal-kicker {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(0.62rem, min(1.5vw, 1.7vh), 1rem);
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: rgba(255, 216, 158, 0.82);
+  text-shadow: 0 0 22px rgba(255, 180, 80, 0.5);
+  animation: reveal-fade 0.9s ease both;
+}
+
+/* ------------------------------- gift box ------------------------------- */
+
+.reveal-box {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(150px, 25vh, 240px);
+  aspect-ratio: 1 / 1;
+  animation: box-jiggle 0.46s ease-in-out infinite;
+  filter: drop-shadow(0 2vh 3.4vh rgba(0, 0, 0, 0.6));
+}
+
+.is-open .reveal-box {
+  animation: box-pop 0.72s cubic-bezier(0.3, 1.2, 0.5, 1) forwards;
+}
+
+.reveal-halo {
+  position: absolute;
+  inset: -46%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 198, 106, 0.5), transparent 72%);
+  animation: reveal-breathe 2.2s ease-in-out infinite;
+}
+
+.reveal-rays {
+  position: absolute;
+  inset: -95%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    rgba(255, 214, 140, 0.36) 0deg 3deg,
+    transparent 3deg 14deg
+  );
+  mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.85), transparent 70%);
+  -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0.85), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.is-open .reveal-rays {
+  opacity: 0.6;
+  animation: rays-spin 14s linear infinite;
+}
+
+.reveal-box-body {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: 0;
+  height: 60%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #c8242f 0%, #98121f 58%, #6d0a14 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.4),
+    0 1.4vh 2.6vh rgba(0, 0, 0, 0.5);
+}
+
+.reveal-ribbon {
+  position: absolute;
+  background: linear-gradient(160deg, #ffe8af 0%, #e6b355 48%, #b97d24 100%);
+  box-shadow: inset 0 0 6px rgba(120, 60, 0, 0.45);
+}
+
+.reveal-ribbon-v {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18%;
+  translate: -50% 0;
+}
+
+.reveal-ribbon-h {
+  left: 0;
+  right: 0;
+  top: 34%;
+  height: 15%;
+}
+
+.reveal-box-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.22) 48%, transparent 58%);
+  animation: box-shine 3.4s ease-in-out infinite;
+}
+
+.reveal-lid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 57%;
+  height: 23%;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #d82e3a 0%, #a31622 60%, #7d0f1a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0.8vh 1.8vh rgba(0, 0, 0, 0.45);
+}
+
+.is-open .reveal-lid {
+  animation: lid-fly 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.reveal-lid-ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18%;
+  translate: -50% 0;
+  background: linear-gradient(160deg, #ffe8af 0%, #e6b355 48%, #b97d24 100%);
+}
+
+.reveal-bow {
+  position: absolute;
+  left: 50%;
+  top: -74%;
+  translate: -50% 0;
+  width: 118%;
+  height: 86%;
+}
+
+.reveal-bow-loop {
+  position: absolute;
+  top: 18%;
+  width: 44%;
+  height: 92%;
+  border-radius: 52% 52% 46% 46%;
+  background: linear-gradient(150deg, #ffeebc 0%, #e9b75c 52%, #b8812a 100%);
+  box-shadow: inset -4px -6px 12px rgba(120, 62, 0, 0.4);
+}
+
+.reveal-bow-loop.left {
+  left: 1%;
+  rotate: -18deg;
+}
+
+.reveal-bow-loop.right {
+  right: 1%;
+  rotate: 18deg;
+}
+
+.reveal-bow-knot {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  translate: -50% -50%;
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 42%;
+  background: linear-gradient(160deg, #ffefbf, #dfa849 60%, #a96f1d);
+  box-shadow: 0 2px 6px rgba(80, 40, 0, 0.5);
+}
+
+.reveal-glint {
+  position: absolute;
+  color: #fff2ce;
+  font-size: clamp(0.7rem, 1.8vh, 1.3rem);
+  text-shadow: 0 0 14px rgba(255, 206, 120, 0.95);
+  animation: reveal-twinkle 2.4s ease-in-out infinite;
+}
+
+.reveal-glint.g1 {
+  top: -6%;
+  left: -14%;
+}
+
+.reveal-glint.g2 {
+  top: 34%;
+  right: -18%;
+  animation-delay: -0.9s;
+}
+
+.reveal-glint.g3 {
+  bottom: 2%;
+  left: -20%;
+  font-size: 0.7em;
+  animation-delay: -1.6s;
+}
+
+.reveal-burst {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  translate: -50% 0;
+  font-size: clamp(1rem, 3.2vh, 2.2rem);
+  opacity: 0;
+  text-shadow: 0 0 18px rgba(255, 200, 110, 0.8);
+}
+
+.is-open .reveal-burst {
+  animation: burst-out 1.25s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+/* ------------------------------- copy ------------------------------- */
+
+.reveal-wait {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1.05rem, min(2.4vw, 2.6vh), 1.6rem);
+  color: rgba(255, 226, 178, 0.8);
+  white-space: nowrap;
+}
+
+.reveal-dots span {
+  animation: dot-pulse 1.1s ease-in-out infinite;
+}
+
+.reveal-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.reveal-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.reveal-winner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.4vh;
+  padding: 0 1rem;
+  text-align: center;
+  opacity: 0;
+}
+
+.is-open .reveal-winner {
+  animation: winner-in 1s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+
+.reveal-lead {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(0.7rem, min(1.7vw, 1.9vh), 1.1rem);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.86);
+  text-shadow: 0 0 20px rgba(255, 180, 80, 0.45);
+}
+
+.reveal-name {
+  max-width: 92vw;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(2.6rem, min(13vw, 16vh), 10rem);
+  line-height: 1;
+  overflow-wrap: anywhere;
+  padding: 0.12em 0.14em;
+  background: linear-gradient(
+    100deg,
+    #b2701a 0%,
+    #e8ab3f 13%,
+    #fff2c6 26%,
+    #ffd275 38%,
+    #a85f12 50%,
+    #f0b64b 62%,
+    #fff8dd 74%,
+    #e2a23a 86%,
+    #a86514 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 1px rgba(72, 32, 0, 0.75)) drop-shadow(0 0 30px rgba(255, 178, 66, 0.55));
+  animation: reveal-shimmer 6s linear infinite;
+}
+
+.reveal-cheer {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1rem, min(2.4vw, 3vh), 1.7rem);
+  color: rgba(255, 233, 190, 0.9);
+  text-shadow: 0 0 22px rgba(255, 186, 84, 0.45);
+}
+
+/* ------------------------------- confetti ------------------------------- */
+
+.reveal-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+}
+
+/* The endless shower: each piece keeps looping, its negative delay putting it
+   somewhere mid-fall so the screen is full the instant the box opens. */
+.reveal-rain {
+  position: absolute;
+  top: -12vh;
+  animation-name: rain-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.reveal-flake {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--c, #ffd166);
+  animation: flake-flutter var(--flutter, 2s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.reveal-rain.is-round .reveal-flake {
+  border-radius: 50%;
+}
+
+.reveal-rain.is-strip .reveal-flake {
+  border-radius: 999px;
+}
+
+.reveal-rain.is-star .reveal-flake {
+  display: grid;
+  place-items: center;
+  border-radius: 0;
+  background: none;
+  color: var(--c, #ffe3a3);
+  font-size: 0.95rem;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(255, 210, 130, 0.95);
+}
+
+/* The party-popper pop of colour thrown out of the box itself. */
+.reveal-pop {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: pop-out;
+  animation-timing-function: cubic-bezier(0.16, 0.86, 0.3, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.reveal-pop.is-round {
+  border-radius: 50%;
+}
+
+/* ------------------------------- motion ------------------------------- */
+
+@keyframes reveal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes reveal-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes box-jiggle {
+  0%,
+  100% {
+    transform: rotate(-1.6deg) translateY(0);
+  }
+  25% {
+    transform: rotate(2.2deg) translateY(-5px) scale(1.012);
+  }
+  50% {
+    transform: rotate(-2.4deg) translateY(3px);
+  }
+  75% {
+    transform: rotate(1.8deg) translateY(-4px) scale(1.02);
+  }
+}
+
+@keyframes box-pop {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  22% {
+    transform: scale(1.16) rotate(-2deg);
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.06) rotate(1.5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.42) translateY(-8vh) rotate(4deg);
+    opacity: 0;
+  }
+}
+
+@keyframes lid-fly {
+  0% {
+    transform: translateY(0) rotate(0);
+    opacity: 1;
+  }
+  18% {
+    transform: translateY(-1.4vh) rotate(-4deg);
+  }
+  100% {
+    transform: translate(-6%, -70vh) rotate(-42deg);
+    opacity: 0;
+  }
+}
+
+@keyframes rays-spin {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes box-shine {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(-40%);
+  }
+  45% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0;
+    transform: translateX(40%);
+  }
+}
+
+@keyframes reveal-twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(45deg);
+  }
+}
+
+@keyframes burst-out {
+  0% {
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x, 0), var(--y, -20vh)) scale(1.15) rotate(var(--r, 0deg));
+    opacity: 0;
+  }
+}
+
+@keyframes winner-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reveal-shimmer {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 220% 50%;
+  }
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes rain-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--drift, 0), 128vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes flake-flutter {
+  from {
+    transform: translateX(calc(var(--sway, 1vw) * -1)) rotate(-28deg);
+  }
+  to {
+    transform: translateX(var(--sway, 1vw)) rotate(28deg);
+  }
+}
+
+@keyframes pop-out {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(
+        calc(-50% + var(--tx, 0) * 0.85),
+        calc(-50% + var(--ty, -20vh) - 14vh),
+        0
+      )
+      scale(1) rotate(calc(var(--r, 0deg) * 0.55));
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(
+        calc(-50% + var(--tx, 0) * 1.2),
+        calc(-50% + var(--ty, -20vh) + 30vh),
+        0
+      )
+      scale(0.85) rotate(var(--r, 0deg));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-box,
+  .reveal-glint,
+  .reveal-halo {
+    animation: none;
+  }
+}

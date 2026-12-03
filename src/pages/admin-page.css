@@ -1,0 +1,495 @@
+/* ---------------------------------------------------------------
+   /admin — set up the Blessing Dip and draw a name.
+   --------------------------------------------------------------- */
+
+.admin-page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  width: min(36rem, 100%);
+  margin: 0 auto;
+  padding: 0 1.15rem calc(2rem + env(safe-area-inset-bottom));
+  color: #f4e6c6;
+  background:
+    radial-gradient(900px 620px at 12% -10%, rgba(255, 176, 76, 0.16), transparent 62%),
+    radial-gradient(760px 560px at 92% 110%, rgba(190, 40, 52, 0.18), transparent 64%),
+    radial-gradient(1200px 900px at 50% 40%, #131b2e 0%, #090e1a 58%, #05070d 100%);
+}
+
+.admin-glow {
+  position: fixed;
+  inset: -20% -30% auto;
+  height: 60vh;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 190, 100, 0.14), transparent);
+  animation: admin-breathe 12s ease-in-out infinite;
+}
+
+.admin-header {
+  padding: 2.2rem 0 0.45rem;
+  text-align: center;
+}
+
+.admin-eyebrow {
+  font-family: 'Cinzel', serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(255, 216, 158, 0.72);
+}
+
+.admin-title {
+  margin-top: 0.55rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(2.1rem, 10vw, 3.1rem);
+  line-height: 1.05;
+  background: linear-gradient(100deg, #f7d79a 12%, #fff6df 38%, #e9b45e 62%, #ffe4b0 88%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: admin-shimmer 9s linear infinite;
+}
+
+.admin-sub {
+  margin-top: 0.6rem;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  color: rgba(244, 230, 200, 0.62);
+}
+
+.admin-links {
+  display: flex;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.7rem;
+  font-size: 0.9rem;
+  color: rgba(244, 230, 200, 0.4);
+}
+
+.admin-links a {
+  color: #ffd98f;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 217, 143, 0.4);
+}
+
+/* ------------------------------ tabs ------------------------------ */
+
+.admin-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(255, 208, 130, 0.22);
+  border-radius: 999px;
+  background: rgba(5, 8, 14, 0.55);
+}
+
+.admin-tab {
+  flex: 1;
+  padding: 0.62rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-family: 'Cinzel', serif;
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 230, 200, 0.55);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.admin-tab:hover {
+  color: rgba(255, 230, 188, 0.85);
+}
+
+.admin-tab.is-active {
+  background: linear-gradient(180deg, rgba(255, 221, 151, 0.2), rgba(217, 155, 58, 0.1));
+  color: #ffe6bc;
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 150, 0.35);
+}
+
+.admin-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.admin-upload {
+  padding-bottom: 1.3rem;
+}
+
+/* ------------------------------ cards ------------------------------ */
+
+.admin-card {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem 1.05rem 1.15rem;
+  border: 1px solid rgba(255, 208, 130, 0.22);
+  border-radius: 1.1rem;
+  background: linear-gradient(180deg, rgba(255, 214, 150, 0.075), rgba(255, 214, 150, 0.02));
+}
+
+.admin-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.admin-card-head h2 {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.85);
+}
+
+.admin-count {
+  font-size: 0.84rem;
+  font-style: italic;
+  color: rgba(244, 230, 200, 0.55);
+  white-space: nowrap;
+}
+
+.admin-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid rgba(150, 220, 160, 0.4);
+  border-radius: 999px;
+  background: rgba(80, 170, 100, 0.14);
+  font-size: 0.76rem;
+  color: #c8f0c8;
+  white-space: nowrap;
+}
+
+.admin-note {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: rgba(244, 230, 200, 0.66);
+}
+
+.admin-hint {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: rgba(244, 230, 200, 0.45);
+}
+
+.admin-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------ inputs ------------------------------ */
+
+.admin-textarea {
+  width: 100%;
+  min-height: 10.5rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid rgba(255, 208, 130, 0.25);
+  border-radius: 0.8rem;
+  background: rgba(5, 8, 14, 0.55);
+  color: #f8ecd2;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.admin-textarea::placeholder {
+  color: rgba(244, 230, 200, 0.28);
+}
+
+.admin-textarea:focus {
+  outline: none;
+  border-color: rgba(255, 224, 166, 0.75);
+  box-shadow: 0 0 0 3px rgba(255, 200, 120, 0.1);
+}
+
+/* ------------------------------ buttons ------------------------------ */
+
+.admin-button {
+  padding: 0.7rem 1.1rem;
+  border: 1px solid rgba(255, 210, 136, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 214, 150, 0.1);
+  font-family: 'Cinzel', serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffe6bc;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.15s ease,
+    opacity 0.2s ease;
+}
+
+.admin-button:hover:not(:disabled),
+.admin-button:focus-visible:not(:disabled) {
+  border-color: rgba(255, 230, 180, 0.85);
+  background: rgba(255, 214, 150, 0.18);
+}
+
+.admin-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.admin-button.is-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffdd97, #d99b3a);
+  color: #3a2108;
+  box-shadow: 0 6px 20px rgba(255, 180, 80, 0.22);
+}
+
+.admin-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.admin-dip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 1rem 1.2rem;
+  border: 1px solid transparent;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #ffe1a1 0%, #eab052 46%, #c9812a 100%);
+  font-family: 'Cinzel', serif;
+  font-size: clamp(0.78rem, 2.6vw, 0.92rem);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #3a2108;
+  cursor: pointer;
+  box-shadow:
+    0 10px 30px rgba(255, 170, 60, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.admin-dip:hover:not(:disabled) {
+  box-shadow:
+    0 12px 38px rgba(255, 170, 60, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.admin-dip:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.admin-dip:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+
+.admin-dip-spark {
+  font-size: 0.9em;
+  color: rgba(90, 46, 6, 0.75);
+}
+
+.admin-link-button {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 0.92rem;
+  font-style: italic;
+  color: rgba(255, 180, 168, 0.9);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.admin-link-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ------------------------------ winner ------------------------------ */
+
+.admin-winner {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid rgba(255, 214, 150, 0.4);
+  border-radius: 0.9rem;
+  background:
+    radial-gradient(closest-side at 50% 0%, rgba(255, 196, 104, 0.2), transparent 90%),
+    rgba(255, 214, 150, 0.05);
+  text-align: center;
+}
+
+.admin-winner-label {
+  font-family: 'Cinzel', serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.7);
+}
+
+.admin-winner-name {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(1.7rem, 7vw, 2.4rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  background: linear-gradient(100deg, #f7d79a 10%, #fff6df 45%, #e9b45e 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------ drawn list ------------------------------ */
+
+.admin-list,
+.admin-drawn {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.admin-bin-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-drawn-label {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.6);
+}
+
+.admin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-chips li {
+  display: flex;
+}
+
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid rgba(255, 208, 130, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 214, 150, 0.07);
+  font-family: inherit;
+  font-size: 0.88rem;
+  color: rgba(244, 230, 200, 0.8);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.admin-chip:hover:not(:disabled),
+.admin-chip:focus-visible:not(:disabled) {
+  border-color: rgba(255, 224, 166, 0.7);
+  background: rgba(255, 214, 150, 0.16);
+  color: #ffe9c1;
+}
+
+.admin-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.admin-chip-icon {
+  font-size: 0.95em;
+  opacity: 0.7;
+}
+
+/* ------------------------------ messages ------------------------------ */
+
+.admin-message {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 208, 130, 0.28);
+  background: rgba(255, 208, 130, 0.08);
+  font-size: 0.9rem;
+  text-align: center;
+  color: #ffe6bc;
+}
+
+.admin-message.is-error {
+  border-color: rgba(255, 140, 130, 0.4);
+  background: rgba(190, 40, 52, 0.16);
+  color: #ffd2cb;
+}
+
+.admin-footnote {
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: center;
+  color: rgba(244, 230, 200, 0.42);
+}
+
+@keyframes admin-shimmer {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 220% 50%;
+  }
+}
+
+@keyframes admin-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(2%) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-glow,
+  .admin-title {
+    animation: none;
+  }
+}
