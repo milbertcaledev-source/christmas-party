@@ -183,6 +183,31 @@
   color: rgba(244, 230, 200, 0.66);
 }
 
+.admin-names-screen {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(255, 214, 150, 0.14);
+}
+
+.admin-names-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.admin-names-head h3 {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 226, 178, 0.85);
+}
+
 .admin-hint {
   font-size: 0.82rem;
   line-height: 1.4;

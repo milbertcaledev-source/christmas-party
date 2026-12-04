@@ -19,6 +19,10 @@ export type ExchangeState = {
   visible: boolean
   /** When the pairings last went up; the newest reveal owns the display. */
   shownAt: number
+  /** The plain name list is on the big screen so guests can check it. */
+  listVisible: boolean
+  /** When the name list last went up; it competes with the results. */
+  listAt: number
   /** List text still being edited, so a refresh keeps unsaved typing. */
   draft: string | null
   /** Bumped by the server on every real change; guards against stale writes. */
@@ -32,6 +36,8 @@ const EMPTY: ExchangeState = {
   at: null,
   visible: false,
   shownAt: 0,
+  listVisible: false,
+  listAt: 0,
   draft: null,
   rev: 0,
 }
@@ -71,6 +77,8 @@ function setState(next: ExchangeState) {
     samePairs(state.pairs, next.pairs) &&
     state.visible === next.visible &&
     state.shownAt === next.shownAt &&
+    state.listVisible === next.listVisible &&
+    state.listAt === next.listAt &&
     state.draft === next.draft
   if (unchanged) return
   state = next
@@ -216,6 +224,16 @@ export function clearExchange(): Promise<ExchangeState> {
 /** Puts the hidden pairings back on the big screen. */
 export function showExchangeResult(): Promise<ExchangeState> {
   return send('/api/exchange/show')
+}
+
+/** Puts the plain name list on the big screen so guests can check their name. */
+export function showNameList(): Promise<ExchangeState> {
+  return send('/api/exchange/names/show')
+}
+
+/** Takes the plain name list off the big screen. */
+export function hideNameList(): Promise<ExchangeState> {
+  return send('/api/exchange/names/hide')
 }
 
 /** Throws the pairings away; the confirmed list stays for another draw. */

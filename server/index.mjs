@@ -170,6 +170,9 @@ async function loadExchange() {
           : Array.isArray(parsed.pairs) && typeof parsed.at === 'number'
             ? parsed.at
             : 0,
+      // The plain name list has its own screen, so guests can check they are on it.
+      listVisible: parsed.listVisible === true,
+      listAt: typeof parsed.listAt === 'number' ? parsed.listAt : 0,
       draft: typeof parsed.draft === 'string' ? parsed.draft.slice(0, 100_000) : null,
       // Every real change bumps this; stale draft writes are judged against it.
       rev: Number.isInteger(parsed.rev) ? parsed.rev : 0,
@@ -182,6 +185,8 @@ async function loadExchange() {
       at: null,
       visible: false,
       shownAt: 0,
+      listVisible: false,
+      listAt: 0,
       draft: null,
       rev: 0,
     }
@@ -201,8 +206,9 @@ function saveExchange() {
 }
 
 function publicExchange() {
-  const { names, confirmed, pairs, at, visible, shownAt, draft, rev } = exchange
-  return { names, confirmed, pairs, at, visible, shownAt, draft, rev }
+  const { names, confirmed, pairs, at, visible, shownAt, listVisible, listAt, draft, rev } =
+    exchange
+  return { names, confirmed, pairs, at, visible, shownAt, listVisible, listAt, draft, rev }
 }
 
 function publishExchange() {
@@ -592,6 +598,32 @@ async function showExchange(req, res) {
   json(res, 200, { exchange: publicExchange() })
 }
 
+async function showExchangeNames(req, res) {
+  const state = await loadExchange()
+  if (!state.names.length) {
+    json(res, 409, { error: 'There are no names to show yet.' })
+    return
+  }
+
+  // The newest screen wins, so the list takes over from a result until that
+  // result is shown again.
+  state.listVisible = true
+  state.listAt = Date.now()
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function hideExchangeNames(req, res) {
+  const state = await loadExchange()
+  state.listVisible = false
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
 async function resetExchange(req, res) {
   const state = await loadExchange()
   // The pairings are thrown away; the confirmed list stays for another draw.
@@ -951,6 +983,16 @@ async function handle(req, res) {
 
   if (pathname === '/api/exchange/reset' && req.method === 'POST') {
     await resetExchange(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/names/show' && req.method === 'POST') {
+    await showExchangeNames(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/names/hide' && req.method === 'POST') {
+    await hideExchangeNames(req, res)
     return
   }
 

@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
+import ConfirmDialog from '../components/ConfirmDialog'
 import PhotoUpload from '../components/PhotoUpload'
 import {
   clearExchange,
   confirmExchange,
+  hideNameList,
   resetExchange,
   saveExchangeDraft,
   saveExchangeNames,
   showExchangeResult,
+  showNameList,
   startExchange,
   useExchange,
 } from '../lib/exchangeStore'
@@ -40,6 +43,8 @@ type Busy =
   | 'exchange-clear'
   | 'exchange-show'
   | 'exchange-reset'
+  | 'exchange-names-show'
+  | 'exchange-names-hide'
   | 'copy-dip'
   | null
 
@@ -66,6 +71,15 @@ function sameNames(a: string[], b: string[]): boolean {
 
 type Tab = 'upload' | 'dip' | 'exchange'
 
+/** A question the admin has to answer before a destructive step runs. */
+type Confirmation = {
+  title: string
+  message: string
+  confirmLabel: string
+  danger?: boolean
+  action: () => void
+}
+
 export default function AdminPage() {
   const raffle = useRaffle()
   const exchange = useExchange()
@@ -80,6 +94,7 @@ export default function AdminPage() {
   const [busy, setBusy] = useState<Busy>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const dipDraftTimer = useRef<number | null>(null)
   const exchangeDraftTimer = useRef<number | null>(null)
 
@@ -170,6 +185,15 @@ export default function AdminPage() {
     )
   }
 
+  const askConfirm = (request: Confirmation) => setConfirmation(request)
+
+  const confirmAction = () => {
+    if (!confirmation) return
+    const { action } = confirmation
+    setConfirmation(null)
+    action()
+  }
+
   /** The dip keeps drawn names in the bin; those guests still join the exchange. */
   const copyFromDip = () => {
     const names = [...raffle.names, ...raffle.drawn]
@@ -178,21 +202,29 @@ export default function AdminPage() {
       setError('The Blessing Dip list is empty.')
       return
     }
-    if (
-      exchange.names.length &&
-      !window.confirm('Replace the exchange gift list with the Blessing Dip names?')
-    ) {
+
+    const copy = () =>
+      void run(
+        'copy-dip',
+        () => saveExchangeNames(names),
+        `Copied ${names.length} ${names.length === 1 ? 'name' : 'names'} from the Blessing Dip. Confirm the exchange list.`,
+        () => {
+          setExDirty(false)
+          setExTyped('')
+        },
+      )
+
+    if (!exchange.names.length) {
+      copy()
       return
     }
-    void run(
-      'copy-dip',
-      () => saveExchangeNames(names),
-      `Copied ${names.length} ${names.length === 1 ? 'name' : 'names'} from the Blessing Dip. Confirm the exchange list.`,
-      () => {
-        setExDirty(false)
-        setExTyped('')
-      },
-    )
+
+    askConfirm({
+      title: 'Replace the exchange list?',
+      message: `The ${exchange.names.length} ${exchange.names.length === 1 ? 'name' : 'names'} in the exchange gift list will be replaced by the Blessing Dip names. You can confirm the new list before pairing.`,
+      confirmLabel: 'Replace list',
+      action: copy,
+    })
   }
 
   const copyFromExchange = () => {
@@ -201,21 +233,30 @@ export default function AdminPage() {
       setError('The exchange gift list is empty.')
       return
     }
-    if (
-      (raffle.names.length || raffle.drawn.length) &&
-      !window.confirm('Replace the Blessing Dip list with the exchange gift names?')
-    ) {
+
+    const copy = () =>
+      void run(
+        'copy-exchange',
+        () => saveNames(exchange.names),
+        `Copied ${exchange.names.length} ${exchange.names.length === 1 ? 'name' : 'names'} from the exchange gift. Confirm the list to dip.`,
+        () => {
+          setDirty(false)
+          setTyped('')
+        },
+      )
+
+    if (!raffle.names.length && !raffle.drawn.length) {
+      copy()
       return
     }
-    void run(
-      'copy-exchange',
-      () => saveNames(exchange.names),
-      `Copied ${exchange.names.length} ${exchange.names.length === 1 ? 'name' : 'names'} from the exchange gift. Confirm the list to dip.`,
-      () => {
-        setDirty(false)
-        setTyped('')
-      },
-    )
+
+    askConfirm({
+      title: 'Replace the Blessing Dip list?',
+      message:
+        'The names in the Blessing Dip will be replaced by the exchange gift names, and the list has to be confirmed again. You can put names back from the recycle bin afterwards.',
+      confirmLabel: 'Replace list',
+      action: copy,
+    })
   }
 
   return (
@@ -696,6 +737,53 @@ export default function AdminPage() {
               <p className="admin-hint">Save your list changes in step 1 first.</p>
             )}
 
+            <div className="admin-names-screen">
+              <div className="admin-names-head">
+                <h3>Guest list on the big screen</h3>
+                {exchange.listVisible && <span className="admin-flag">Shown</span>}
+              </div>
+              <p className="admin-note">
+                Put the names up first so everyone can check they are on the list. It covers any
+                result until you hide it or show a result again.
+              </p>
+              <div className="admin-row">
+                {exchange.listVisible ? (
+                  <button
+                    type="button"
+                    className="admin-button"
+                    onClick={() =>
+                      void run(
+                        'exchange-names-hide',
+                        hideNameList,
+                        'The name list is off the big screen.',
+                      )
+                    }
+                    disabled={busy !== null}
+                  >
+                    Hide the name list
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="admin-button"
+                    onClick={() =>
+                      void run(
+                        'exchange-names-show',
+                        showNameList,
+                        'The name list is on the big screen.',
+                      )
+                    }
+                    disabled={busy !== null || !exchange.names.length}
+                  >
+                    Show names on the big screen
+                  </button>
+                )}
+                {!exchange.names.length && (
+                  <span className="admin-hint">Add names in step 1 first.</span>
+                )}
+              </div>
+            </div>
+
             {exchange.pairs && (
               <div className="admin-winner">
                 <p className="admin-winner-label">
@@ -747,19 +835,17 @@ export default function AdminPage() {
                   <button
                     type="button"
                     className="admin-button is-danger"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Throw these pairings away? You can start the exchange gift again to make new ones.',
-                        )
-                      ) {
-                        void run(
-                          'exchange-reset',
-                          resetExchange,
-                          'The pairings were cleared.',
-                        )
-                      }
-                    }}
+                    onClick={() =>
+                      askConfirm({
+                        title: 'Throw these pairings away?',
+                        message:
+                          'The confirmed exchange list stays as it is — start the exchange gift again to make new pairings.',
+                        confirmLabel: 'Reset pairings',
+                        danger: true,
+                        action: () =>
+                          void run('exchange-reset', resetExchange, 'The pairings were cleared.'),
+                      })
+                    }
                     disabled={busy !== null}
                   >
                     Reset pairings
@@ -774,6 +860,17 @@ export default function AdminPage() {
             screen only hides the pairings; resetting throws them away. Starting again reshuffles them.
           </p>
         </div>
+      )}
+
+      {confirmation && (
+        <ConfirmDialog
+          title={confirmation.title}
+          message={confirmation.message}
+          confirmLabel={confirmation.confirmLabel}
+          danger={confirmation.danger}
+          onConfirm={confirmAction}
+          onCancel={() => setConfirmation(null)}
+        />
       )}
     </main>
   )

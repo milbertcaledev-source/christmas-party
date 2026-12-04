@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import ExchangeReveal from './components/ExchangeReveal'
+import GuestList from './components/GuestList'
 import MouseEffects from './components/MouseEffects'
 import Parol from './components/Parol'
 import PhotoSlideshow from './components/PhotoSlideshow'
@@ -55,13 +56,26 @@ function App() {
   const raffle = useRaffle()
   const exchange = useExchange()
 
-  // Only one reveal owns the screen: the one that went up most recently. The
-  // other stays saved and comes back when it is shown again.
+  // Only one screen owns the display: the one that went up most recently. The
+  // others stay saved and come back when they are shown again.
   const raffleOnScreen = Boolean(raffle.winner) && !raffle.hidden
   const exchangeOnScreen = Boolean(exchange.pairs?.length) && exchange.visible
-  const showExchange =
-    exchangeOnScreen && (!raffleOnScreen || exchange.shownAt >= raffle.shownAt)
-  const showRaffle = raffleOnScreen && !showExchange
+  const namesOnScreen = exchange.listVisible && exchange.names.length > 0
+
+  type Screen = { kind: 'exchange' | 'raffle' | 'names'; at: number }
+  const screens: Screen[] = []
+  if (exchangeOnScreen) screens.push({ kind: 'exchange', at: exchange.shownAt })
+  if (raffleOnScreen) screens.push({ kind: 'raffle', at: raffle.shownAt })
+  if (namesOnScreen) screens.push({ kind: 'names', at: exchange.listAt })
+
+  let top: Screen | null = null
+  for (const screen of screens) {
+    if (!top || screen.at >= top.at) top = screen
+  }
+
+  const showExchange = top?.kind === 'exchange'
+  const showRaffle = top?.kind === 'raffle'
+  const showNames = top?.kind === 'names'
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) {
@@ -297,6 +311,7 @@ function App() {
         <ExchangeReveal pairs={exchange.pairs} at={exchange.at} />
       ) : null}
       {showRaffle ? <RaffleReveal winner={raffle.winner} /> : null}
+      {showNames ? <GuestList names={exchange.names} /> : null}
 
       <div className="screen-controls">
         <a className="screen-link" href="/user">
