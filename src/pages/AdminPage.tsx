@@ -1,5 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import PhotoUpload from '../components/PhotoUpload'
+import {
+  clearExchange,
+  confirmExchange,
+  resetExchange,
+  saveExchangeDraft,
+  saveExchangeNames,
+  showExchangeResult,
+  startExchange,
+  useExchange,
+} from '../lib/exchangeStore'
 import { usePhotos } from '../lib/photoStore'
 import {
   clearScreen,
@@ -7,14 +17,31 @@ import {
   drawWinner,
   moveToBin,
   restoreName,
+  saveDraft,
   saveNames,
+  showWinner,
   startNewRound,
   useRaffle,
-  type RaffleState,
 } from '../lib/raffleStore'
 import './admin-page.css'
 
-type Busy = 'save' | 'confirm' | 'draw' | 'bin' | 'restore' | 'reset' | null
+type Busy =
+  | 'save'
+  | 'confirm'
+  | 'draw'
+  | 'bin'
+  | 'restore'
+  | 'reset'
+  | 'show'
+  | 'copy-exchange'
+  | 'exchange-save'
+  | 'exchange-confirm'
+  | 'exchange-start'
+  | 'exchange-clear'
+  | 'exchange-show'
+  | 'exchange-reset'
+  | 'copy-dip'
+  | null
 
 /** Split the textarea into names: one per line, blanks and repeats dropped. */
 function parseNames(text: string): string[] {
@@ -32,27 +59,74 @@ function parseNames(text: string): string[] {
   return names
 }
 
-type Tab = 'upload' | 'dip'
+/** True when the typed list would save exactly the names already on the server. */
+function sameNames(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((name, index) => name === b[index])
+}
+
+type Tab = 'upload' | 'dip' | 'exchange'
 
 export default function AdminPage() {
   const raffle = useRaffle()
+  const exchange = useExchange()
   const photos = usePhotos()
   const [tab, setTab] = useState<Tab>('dip')
   // While typing the admin sees their own text; otherwise the textarea follows
   // the list saved on the server.
   const [typed, setTyped] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [exTyped, setExTyped] = useState('')
+  const [exDirty, setExDirty] = useState(false)
   const [busy, setBusy] = useState<Busy>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const dipDraftTimer = useRef<number | null>(null)
+  const exchangeDraftTimer = useRef<number | null>(null)
 
-  const draft = dirty ? typed : raffle.names.join('\n')
+  // The server keeps the last thing typed, so a refresh reopens the textarea
+  // exactly where the admin left it — even before pressing Save list.
+  const savedDipText = raffle.names.join('\n')
+  const storedDipText = raffle.draft ?? savedDipText
+  const draft = dirty ? typed : storedDipText
+  const dipDirty = dirty || !sameNames(parseNames(storedDipText), raffle.names)
   const nameCount = parseNames(draft).length
   const allDrawn = raffle.confirmed && raffle.names.length === 0
 
+  const savedExchangeText = exchange.names.join('\n')
+  const storedExchangeText = exchange.draft ?? savedExchangeText
+  const exDraft = exDirty ? exTyped : storedExchangeText
+  const exchangeDirty =
+    exDirty || !sameNames(parseNames(storedExchangeText), exchange.names)
+  const exNameCount = parseNames(exDraft).length
+
+  const queueDraftSave = (text: string) => {
+    if (dipDraftTimer.current !== null) window.clearTimeout(dipDraftTimer.current)
+    // The list as it was when this text was typed: if the admin saves or
+    // confirms meanwhile, the server drops this older draft instead of
+    // restoring it over the new list.
+    const rev = raffle.rev
+    dipDraftTimer.current = window.setTimeout(() => {
+      dipDraftTimer.current = null
+      void saveDraft(text, rev).catch(() => {
+        // Nothing to do here; the next edit or Save retries.
+      })
+    }, 600)
+  }
+
+  const queueExchangeDraftSave = (text: string) => {
+    if (exchangeDraftTimer.current !== null) window.clearTimeout(exchangeDraftTimer.current)
+    const rev = exchange.rev
+    exchangeDraftTimer.current = window.setTimeout(() => {
+      exchangeDraftTimer.current = null
+      void saveExchangeDraft(text, rev).catch(() => {
+        // Nothing to do here; the next edit or Save retries.
+      })
+    }, 600)
+  }
+
   const run = async (
     kind: Exclude<Busy, null>,
-    action: () => Promise<RaffleState>,
+    action: () => Promise<unknown>,
     success: string,
     onDone?: () => void,
   ) => {
@@ -72,9 +146,75 @@ export default function AdminPage() {
   }
 
   const handleSave = () => {
+    if (dipDraftTimer.current !== null) window.clearTimeout(dipDraftTimer.current)
+    dipDraftTimer.current = null
     const names = parseNames(draft)
-    void run('save', () => saveNames(names), 'Name list saved. Confirm it to start the dip.', () =>
-      setDirty(false),
+    void run('save', () => saveNames(names), 'Name list saved. Confirm it to start the dip.', () => {
+      setDirty(false)
+      setTyped('')
+    })
+  }
+
+  const handleExchangeSave = () => {
+    if (exchangeDraftTimer.current !== null) window.clearTimeout(exchangeDraftTimer.current)
+    exchangeDraftTimer.current = null
+    const names = parseNames(exDraft)
+    void run(
+      'exchange-save',
+      () => saveExchangeNames(names),
+      'Exchange list saved. Confirm it to start the exchange.',
+      () => {
+        setExDirty(false)
+        setExTyped('')
+      },
+    )
+  }
+
+  /** The dip keeps drawn names in the bin; those guests still join the exchange. */
+  const copyFromDip = () => {
+    const names = [...raffle.names, ...raffle.drawn]
+    if (!names.length) {
+      setMessage(null)
+      setError('The Blessing Dip list is empty.')
+      return
+    }
+    if (
+      exchange.names.length &&
+      !window.confirm('Replace the exchange gift list with the Blessing Dip names?')
+    ) {
+      return
+    }
+    void run(
+      'copy-dip',
+      () => saveExchangeNames(names),
+      `Copied ${names.length} ${names.length === 1 ? 'name' : 'names'} from the Blessing Dip. Confirm the exchange list.`,
+      () => {
+        setExDirty(false)
+        setExTyped('')
+      },
+    )
+  }
+
+  const copyFromExchange = () => {
+    if (!exchange.names.length) {
+      setMessage(null)
+      setError('The exchange gift list is empty.')
+      return
+    }
+    if (
+      (raffle.names.length || raffle.drawn.length) &&
+      !window.confirm('Replace the Blessing Dip list with the exchange gift names?')
+    ) {
+      return
+    }
+    void run(
+      'copy-exchange',
+      () => saveNames(exchange.names),
+      `Copied ${exchange.names.length} ${exchange.names.length === 1 ? 'name' : 'names'} from the exchange gift. Confirm the list to dip.`,
+      () => {
+        setDirty(false)
+        setTyped('')
+      },
     )
   }
 
@@ -85,7 +225,7 @@ export default function AdminPage() {
       <header className="admin-header">
         <p className="admin-eyebrow">Christmas Go LG 2026</p>
         <h1 className="admin-title">Admin</h1>
-        <p className="admin-sub">Photos for the welcome screen and the Blessing Dip.</p>
+        <p className="admin-sub">Photos, the Blessing Dip, and the exchange gift.</p>
         <p className="admin-links">
           <a href="/">Open the display</a>
         </p>
@@ -114,9 +254,32 @@ export default function AdminPage() {
         >
           Blessing dip
         </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-exchange"
+          aria-selected={tab === 'exchange'}
+          aria-controls="panel-exchange"
+          className={`admin-tab${tab === 'exchange' ? ' is-active' : ''}`}
+          onClick={() => setTab('exchange')}
+        >
+          Exchange gift
+        </button>
       </div>
 
-      {tab === 'upload' ? (
+      {error && (
+        <p className="admin-message is-error" role="status">
+          {error}
+        </p>
+      )}
+
+      {message && (
+        <p className="admin-message" role="status">
+          {message}
+        </p>
+      )}
+
+      {tab === 'upload' && (
         <section
           className="admin-card admin-upload"
           role="tabpanel"
@@ -135,7 +298,9 @@ export default function AdminPage() {
           </p>
           <PhotoUpload />
         </section>
-      ) : (
+      )}
+
+      {tab === 'dip' && (
         <div className="admin-panel" role="tabpanel" id="panel-dip" aria-labelledby="tab-dip">
           <section className="admin-card">
             <div className="admin-card-head">
@@ -153,9 +318,11 @@ export default function AdminPage() {
               placeholder={'Maria Santos\nJuan dela Cruz\nAnna Reyes'}
               aria-label="Guest names, one per line"
               onChange={(event) => {
-                setTyped(event.target.value)
+                const text = event.target.value
+                setTyped(text)
                 setDirty(true)
                 setError(null)
+                queueDraftSave(text)
               }}
             />
 
@@ -164,14 +331,24 @@ export default function AdminPage() {
                 type="button"
                 className="admin-button is-primary"
                 onClick={handleSave}
-                disabled={busy !== null || !dirty}
+                disabled={busy !== null || !dipDirty}
               >
                 Save list
               </button>
-              <span className="admin-hint">One name per line — paste the whole guest list.</span>
+              <button
+                type="button"
+                className="admin-button"
+                onClick={copyFromExchange}
+                disabled={busy !== null || dipDirty || !exchange.names.length}
+              >
+                Copy from Exchange gift
+              </button>
+              <span className="admin-hint">
+                One name per line — everything you type is kept on the server.
+              </span>
             </div>
 
-            {!dirty && raffle.names.length > 0 && (
+            {!dipDirty && raffle.names.length > 0 && (
               <div className="admin-list">
                 <div className="admin-bin-head">
                   <p className="admin-drawn-label">In the dip · {raffle.names.length}</p>
@@ -233,11 +410,11 @@ export default function AdminPage() {
                     onClick={() =>
                       void run('confirm', confirmNames, 'List confirmed. Ready for the dip!')
                     }
-                    disabled={busy !== null || dirty || raffle.names.length === 0}
+                    disabled={busy !== null || dipDirty || raffle.names.length === 0}
                   >
                     Confirm name list
                   </button>
-                  {dirty && <span className="admin-hint">Save your changes first.</span>}
+                  {dipDirty && <span className="admin-hint">Save your changes first.</span>}
                 </div>
               </>
             )}
@@ -263,7 +440,9 @@ export default function AdminPage() {
                   'The box is opening on the big screen…',
                 )
               }
-              disabled={busy !== null || !raffle.confirmed || raffle.names.length === 0 || dirty}
+              disabled={
+                busy !== null || !raffle.confirmed || raffle.names.length === 0 || dipDirty
+              }
             >
               <span className="admin-dip-spark" aria-hidden="true">✦</span>
               Dip for a name
@@ -273,7 +452,7 @@ export default function AdminPage() {
             {!raffle.confirmed && (
               <p className="admin-hint">Confirm the name list in step 2 first.</p>
             )}
-            {raffle.confirmed && dirty && (
+            {raffle.confirmed && dipDirty && (
               <p className="admin-hint">Save your list changes in step 1 first.</p>
             )}
             {allDrawn && (
@@ -284,18 +463,33 @@ export default function AdminPage() {
 
             {raffle.winner && (
               <div className="admin-winner">
-                <p className="admin-winner-label">On the big screen</p>
+                <p className="admin-winner-label">
+                  {raffle.hidden ? 'Saved result · not on screen' : 'On the big screen'}
+                </p>
                 <p className="admin-winner-name">{raffle.winner.name}</p>
-                <button
-                  type="button"
-                  className="admin-button"
-                  onClick={() =>
-                    void run('reset', clearScreen, 'The big screen is back to the welcome page.')
-                  }
-                  disabled={busy !== null}
-                >
-                  Clear the big screen
-                </button>
+                {raffle.hidden ? (
+                  <button
+                    type="button"
+                    className="admin-button"
+                    onClick={() =>
+                      void run('show', showWinner, 'The winner is back on the big screen.')
+                    }
+                    disabled={busy !== null}
+                  >
+                    Show on the big screen
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="admin-button"
+                    onClick={() =>
+                      void run('reset', clearScreen, 'The big screen is back to the welcome page.')
+                    }
+                    disabled={busy !== null}
+                  >
+                    Clear the big screen
+                  </button>
+                )}
               </div>
             )}
 
@@ -347,21 +541,237 @@ export default function AdminPage() {
             )}
           </section>
 
-          {error && (
-            <p className="admin-message is-error" role="status">
-              {error}
-            </p>
-          )}
-
-          {message && (
-            <p className="admin-message" role="status">
-              {message}
-            </p>
-          )}
-
           <p className="admin-footnote">
             Drawn names move to the recycle bin — tap one to put it back in the dip. The winner stays on
-            the big screen until you clear it. Everything is saved on the computer running the display.
+            the big screen until you clear it, and clearing only hides it: show it again anytime.
+            Everything is saved on the computer running the display.
+          </p>
+        </div>
+      )}
+
+      {tab === 'exchange' && (
+        <div
+          className="admin-panel"
+          role="tabpanel"
+          id="panel-exchange"
+          aria-labelledby="tab-exchange"
+        >
+          <section className="admin-card">
+            <div className="admin-card-head">
+              <h2>1 · Exchange list</h2>
+              <span className="admin-count">
+                {exNameCount} {exNameCount === 1 ? 'name' : 'names'}
+              </span>
+            </div>
+
+            <textarea
+              className="admin-textarea"
+              value={exDraft}
+              spellCheck={false}
+              rows={9}
+              placeholder={'Maria Santos\nJuan dela Cruz\nAnna Reyes'}
+              aria-label="Exchange gift names, one per line"
+              onChange={(event) => {
+                const text = event.target.value
+                setExTyped(text)
+                setExDirty(true)
+                setError(null)
+                queueExchangeDraftSave(text)
+              }}
+            />
+
+            <div className="admin-row">
+              <button
+                type="button"
+                className="admin-button is-primary"
+                onClick={handleExchangeSave}
+                disabled={busy !== null || !exchangeDirty}
+              >
+                Save list
+              </button>
+              <button
+                type="button"
+                className="admin-button"
+                onClick={copyFromDip}
+                disabled={
+                  busy !== null ||
+                  exchangeDirty ||
+                  (!raffle.names.length && !raffle.drawn.length)
+                }
+              >
+                Copy from Blessing Dip
+              </button>
+              <span className="admin-hint">
+                One name per line, or copy the dip’s list — typing is kept on the server.
+              </span>
+            </div>
+          </section>
+
+          <section className="admin-card">
+            <div className="admin-card-head">
+              <h2>2 · Confirm</h2>
+              {exchange.confirmed && (
+                <span className="admin-flag">
+                  Confirmed <span aria-hidden="true">✓</span>
+                </span>
+              )}
+            </div>
+
+            {exchange.confirmed ? (
+              <p className="admin-note">
+                Exchange list confirmed · {exchange.names.length}{' '}
+                {exchange.names.length === 1 ? 'name' : 'names'}. Editing the list above will ask
+                you to confirm again.
+              </p>
+            ) : (
+              <>
+                <p className="admin-note">
+                  Add at least two names, then confirm — pairings cannot be made until the list is
+                  confirmed.
+                </p>
+                <div className="admin-row">
+                  <button
+                    type="button"
+                    className="admin-button"
+                    onClick={() =>
+                      void run(
+                        'exchange-confirm',
+                        confirmExchange,
+                        'Exchange list confirmed. Ready to start!',
+                      )
+                    }
+                    disabled={busy !== null || exchangeDirty || exchange.names.length < 2}
+                  >
+                    Confirm exchange list
+                  </button>
+                  {exchangeDirty && (
+                    <span className="admin-hint">Save your changes first.</span>
+                  )}
+                  {!exchangeDirty && exchange.names.length < 2 && (
+                    <span className="admin-hint">Two names are needed.</span>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="admin-card">
+            <div className="admin-card-head">
+              <h2>3 · Start exchange</h2>
+              {exchange.confirmed && (
+                <span className="admin-count">{exchange.names.length} people</span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="admin-dip"
+              onClick={() =>
+                void run(
+                  'exchange-start',
+                  startExchange,
+                  'The exchange gift is on the big screen…',
+                )
+              }
+              disabled={
+                busy !== null ||
+                !exchange.confirmed ||
+                exchange.names.length < 2 ||
+                exchangeDirty
+              }
+            >
+              <span className="admin-dip-spark" aria-hidden="true">
+                ✦
+              </span>
+              Start exchange gift
+              <span className="admin-dip-spark" aria-hidden="true">
+                ✦
+              </span>
+            </button>
+
+            {!exchange.confirmed && (
+              <p className="admin-hint">Confirm the exchange list in step 2 first.</p>
+            )}
+            {exchange.confirmed && exchangeDirty && (
+              <p className="admin-hint">Save your list changes in step 1 first.</p>
+            )}
+
+            {exchange.pairs && (
+              <div className="admin-winner">
+                <p className="admin-winner-label">
+                  {exchange.visible ? 'On the big screen' : 'Saved result · not on screen'}
+                </p>
+                <ul className="admin-pairs">
+                  {exchange.pairs.map((pair) => (
+                    <li key={pair.giver}>
+                      <span className="is-giver">{pair.giver}</span>
+                      <span className="is-arrow" aria-hidden="true">
+                        →
+                      </span>
+                      <span className="is-receiver">{pair.receiver}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="admin-row">
+                  {exchange.visible ? (
+                    <button
+                      type="button"
+                      className="admin-button"
+                      onClick={() =>
+                        void run(
+                          'exchange-clear',
+                          clearExchange,
+                          'The exchange is off the big screen. The pairings are kept.',
+                        )
+                      }
+                      disabled={busy !== null}
+                    >
+                      Clear the big screen
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="admin-button"
+                      onClick={() =>
+                        void run(
+                          'exchange-show',
+                          showExchangeResult,
+                          'The pairings are back on the big screen.',
+                        )
+                      }
+                      disabled={busy !== null}
+                    >
+                      Show on the big screen
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="admin-button is-danger"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          'Throw these pairings away? You can start the exchange gift again to make new ones.',
+                        )
+                      ) {
+                        void run(
+                          'exchange-reset',
+                          resetExchange,
+                          'The pairings were cleared.',
+                        )
+                      }
+                    }}
+                    disabled={busy !== null}
+                  >
+                    Reset pairings
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <p className="admin-footnote">
+            Everyone gives one gift and receives one — nobody is paired with themselves. Clearing the
+            screen only hides the pairings; resetting throws them away. Starting again reshuffles them.
           </p>
         </div>
       )}

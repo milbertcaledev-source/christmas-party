@@ -259,6 +259,18 @@
   box-shadow: 0 6px 20px rgba(255, 180, 80, 0.22);
 }
 
+.admin-button.is-danger {
+  border-color: rgba(226, 132, 122, 0.5);
+  background: rgba(190, 60, 50, 0.16);
+  color: #ffc9be;
+}
+
+.admin-button.is-danger:hover:not(:disabled),
+.admin-button.is-danger:focus-visible:not(:disabled) {
+  border-color: rgba(255, 160, 148, 0.85);
+  background: rgba(190, 60, 50, 0.26);
+}
+
 .admin-button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -364,6 +376,42 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.admin-pairs {
+  display: grid;
+  gap: 0.32rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-pairs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.admin-pairs .is-giver {
+  text-align: right;
+  color: #ffe6b4;
+  overflow-wrap: anywhere;
+}
+
+.admin-pairs .is-receiver {
+  text-align: left;
+  font-style: italic;
+  color: #fff3d8;
+  overflow-wrap: anywhere;
+}
+
+.admin-pairs .is-arrow {
+  color: #e9b45e;
 }
 
 /* ------------------------------ drawn list ------------------------------ */

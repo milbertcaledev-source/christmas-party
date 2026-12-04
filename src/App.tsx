@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import ExchangeReveal from './components/ExchangeReveal'
 import MouseEffects from './components/MouseEffects'
 import Parol from './components/Parol'
 import PhotoSlideshow from './components/PhotoSlideshow'
 import RaffleReveal from './components/RaffleReveal'
+import { useExchange } from './lib/exchangeStore'
 import { useRaffle } from './lib/raffleStore'
 import './App.css'
 
@@ -51,6 +53,15 @@ function App() {
   const [idle, setIdle] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const raffle = useRaffle()
+  const exchange = useExchange()
+
+  // Only one reveal owns the screen: the one that went up most recently. The
+  // other stays saved and comes back when it is shown again.
+  const raffleOnScreen = Boolean(raffle.winner) && !raffle.hidden
+  const exchangeOnScreen = Boolean(exchange.pairs?.length) && exchange.visible
+  const showExchange =
+    exchangeOnScreen && (!raffleOnScreen || exchange.shownAt >= raffle.shownAt)
+  const showRaffle = raffleOnScreen && !showExchange
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) {
@@ -282,7 +293,10 @@ function App() {
 
       <MouseEffects />
 
-      <RaffleReveal winner={raffle.winner} />
+      {showExchange && exchange.pairs?.length ? (
+        <ExchangeReveal pairs={exchange.pairs} at={exchange.at} />
+      ) : null}
+      {showRaffle ? <RaffleReveal winner={raffle.winner} /> : null}
 
       <div className="screen-controls">
         <a className="screen-link" href="/user">

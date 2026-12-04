@@ -79,17 +79,37 @@ async function loadRaffle() {
       ? parsed.names.map(cleanName).filter(Boolean)
       : []
 
+    const winner =
+      parsed.winner && typeof parsed.winner.name === 'string' ? parsed.winner : null
+
     raffle = {
       // A name lives in the dip or in the bin, never both. This also repairs
       // state saved before draws started removing the winner from the list.
       names: names.filter((name) => !binned.has(name)),
       confirmed: parsed.confirmed === true,
       drawn,
-      winner:
-        parsed.winner && typeof parsed.winner.name === 'string' ? parsed.winner : null,
+      winner,
+      // Hiding the winner keeps it, so it can be put back on the screen later.
+      hidden: parsed.hidden === true,
+      // When the winner last went up; the most recent reveal owns the screen.
+      shownAt:
+        typeof parsed.shownAt === 'number' ? parsed.shownAt : (winner?.at ?? 0),
+      // Text the admin is still editing, kept so a refresh never loses it.
+      draft: typeof parsed.draft === 'string' ? parsed.draft.slice(0, 100_000) : null,
+      // Every real change bumps this; stale draft writes are judged against it.
+      rev: Number.isInteger(parsed.rev) ? parsed.rev : 0,
     }
   } catch {
-    raffle = { names: [], confirmed: false, drawn: [], winner: null }
+    raffle = {
+      names: [],
+      confirmed: false,
+      drawn: [],
+      winner: null,
+      hidden: false,
+      shownAt: 0,
+      draft: null,
+      rev: 0,
+    }
   }
   return raffle
 }
@@ -106,12 +126,119 @@ function saveRaffle() {
 }
 
 function publicRaffle() {
-  const { names, confirmed, drawn, winner } = raffle
-  return { names, confirmed, drawn, winner }
+  const { names, confirmed, drawn, winner, hidden, shownAt, draft, rev } = raffle
+  return { names, confirmed, drawn, winner, hidden, shownAt, draft, rev }
 }
 
 function publishRaffle() {
   broadcast({ type: 'raffle', raffle: publicRaffle() })
+}
+
+/* -------------------------------- exchange ------------------------------- */
+
+/**
+ * The exchange gift: a separate name list, confirmed once, then everyone is
+ * paired up so each person gives a gift to someone else. The pairings are
+ * pushed to the big screen, which reveals them all at once.
+ */
+const exchangePath = path.join(uploadsDir, 'exchange.json')
+let exchange = null
+let exchangeWrite = Promise.resolve()
+
+async function loadExchange() {
+  if (exchange) return exchange
+  try {
+    const parsed = JSON.parse(await fs.readFile(exchangePath, 'utf8'))
+    exchange = {
+      names: Array.isArray(parsed.names) ? parsed.names.map(cleanName).filter(Boolean) : [],
+      confirmed: parsed.confirmed === true,
+      pairs: Array.isArray(parsed.pairs)
+        ? parsed.pairs
+            .filter(
+              (pair) => pair && typeof pair.giver === 'string' && typeof pair.receiver === 'string',
+            )
+            .map((pair) => ({ giver: cleanName(pair.giver), receiver: cleanName(pair.receiver) }))
+            .filter((pair) => pair.giver && pair.receiver)
+        : null,
+      at: typeof parsed.at === 'number' ? parsed.at : null,
+      // Hiding the pairings keeps them, so they can go back on the screen.
+      visible: Array.isArray(parsed.pairs) && parsed.visible !== false,
+      // When the pairings last went up; the latest reveal owns the screen.
+      shownAt:
+        typeof parsed.shownAt === 'number'
+          ? parsed.shownAt
+          : Array.isArray(parsed.pairs) && typeof parsed.at === 'number'
+            ? parsed.at
+            : 0,
+      draft: typeof parsed.draft === 'string' ? parsed.draft.slice(0, 100_000) : null,
+      // Every real change bumps this; stale draft writes are judged against it.
+      rev: Number.isInteger(parsed.rev) ? parsed.rev : 0,
+    }
+  } catch {
+    exchange = {
+      names: [],
+      confirmed: false,
+      pairs: null,
+      at: null,
+      visible: false,
+      shownAt: 0,
+      draft: null,
+      rev: 0,
+    }
+  }
+  return exchange
+}
+
+function saveExchange() {
+  const snapshot = JSON.stringify(exchange, null, 2)
+  exchangeWrite = exchangeWrite
+    .then(async () => {
+      await fs.mkdir(uploadsDir, { recursive: true })
+      await fs.writeFile(exchangePath, snapshot)
+    })
+    .catch((error) => console.error('[exchange] could not save:', error))
+  return exchangeWrite
+}
+
+function publicExchange() {
+  const { names, confirmed, pairs, at, visible, shownAt, draft, rev } = exchange
+  return { names, confirmed, pairs, at, visible, shownAt, draft, rev }
+}
+
+function publishExchange() {
+  broadcast({ type: 'exchange', exchange: publicExchange() })
+}
+
+function dedupeNames(rawNames) {
+  const names = []
+  const seen = new Set()
+  for (const raw of rawNames.slice(0, 500)) {
+    const name = cleanName(raw)
+    const key = name.toLowerCase()
+    if (!name || seen.has(key)) continue
+    seen.add(key)
+    names.push(name)
+  }
+  return names
+}
+
+/**
+ * Shuffles until nobody gives to themselves. A rotation is the guaranteed
+ * fallback, so even a stubborn shuffle attempt can never produce a self-gift.
+ */
+function makePairs(names) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const receivers = [...names]
+    for (let i = receivers.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[receivers[i], receivers[j]] = [receivers[j], receivers[i]]
+    }
+    if (receivers.every((name, index) => name !== names[index])) {
+      return names.map((giver, index) => ({ giver, receiver: receivers[index] }))
+    }
+  }
+
+  return names.map((giver, index) => ({ giver, receiver: names[(index + 1) % names.length] }))
 }
 
 /* ------------------------------- realtime ------------------------------- */
@@ -235,10 +362,34 @@ async function setRaffleNames(req, res) {
   // A different list has to be confirmed again before anyone can be drawn.
   state.confirmed = false
   state.winner = null
+  state.hidden = false
+  state.shownAt = 0
+  // The typed draft has now been committed to the real list.
+  state.draft = null
   // A drawn name that is typed back into the list leaves the recycle bin.
   state.drawn = state.drawn.filter((name) => !names.includes(name))
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function saveRaffleDraft(req, res) {
+  const body = await readJsonBody(req)
+  if (!body || typeof body.text !== 'string') {
+    json(res, 400, { error: 'Send the list text.' })
+    return
+  }
+
+  const state = await loadRaffle()
+  // Typing saved for an older list must not arrive after the list was saved,
+  // confirmed, or dipped from: it would look unsaved (and disable the dip) and
+  // would put the old text back in the textarea.
+  if (typeof body.rev !== 'number' || body.rev === state.rev) {
+    state.draft = body.text.slice(0, 100_000)
+    await saveRaffle()
+    publishRaffle()
+  }
   json(res, 200, { raffle: publicRaffle() })
 }
 
@@ -251,8 +402,11 @@ async function confirmRaffle(req, res) {
 
   state.confirmed = true
   state.winner = null
+  state.hidden = false
+  state.shownAt = 0
   // The recycle bin keeps its history; only the active list is confirmed.
   state.drawn = state.drawn.filter((name) => !state.names.includes(name))
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
   json(res, 200, { raffle: publicRaffle() })
@@ -271,10 +425,15 @@ async function drawRaffle(req, res) {
   }
 
   const name = state.names[Math.floor(Math.random() * state.names.length)]
-  state.winner = { id: randomUUID(), name, at: Date.now() }
+  const at = Date.now()
+  state.winner = { id: randomUUID(), name, at }
+  // A fresh draw always takes the screen back from the exchange pairings.
+  state.hidden = false
+  state.shownAt = at
   // The winner leaves the dip until the admin puts them back in the bin.
   state.names = state.names.filter((item) => item !== name)
   state.drawn = [...state.drawn, name]
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
   json(res, 200, { raffle: publicRaffle() })
@@ -297,6 +456,7 @@ async function binRaffleName(req, res) {
 
   state.names = state.names.filter((item) => item !== name)
   if (!state.drawn.includes(name)) state.drawn = [...state.drawn, name]
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
   json(res, 200, { raffle: publicRaffle() })
@@ -319,6 +479,153 @@ async function restoreRaffleName(req, res) {
 
   state.drawn = state.drawn.filter((item) => item !== name)
   if (!state.names.includes(name)) state.names.push(name)
+  state.rev += 1
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function setExchangeNames(req, res) {
+  const body = await readJsonBody(req)
+  if (!body || !Array.isArray(body.names)) {
+    json(res, 400, { error: 'Send a list of names.' })
+    return
+  }
+
+  const state = await loadExchange()
+  state.names = dedupeNames(body.names)
+  state.confirmed = false
+  // A changed list makes the old pairings wrong, so they come off the screen.
+  state.pairs = null
+  state.at = null
+  state.visible = false
+  state.shownAt = 0
+  state.draft = null
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function saveExchangeDraft(req, res) {
+  const body = await readJsonBody(req)
+  if (!body || typeof body.text !== 'string') {
+    json(res, 400, { error: 'Send the list text.' })
+    return
+  }
+
+  const state = await loadExchange()
+  // Same rule as the dip: a draft typed for an older list is dropped once the
+  // list has been saved, confirmed, or started.
+  if (typeof body.rev !== 'number' || body.rev === state.rev) {
+    state.draft = body.text.slice(0, 100_000)
+    await saveExchange()
+    publishExchange()
+  }
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function confirmExchange(req, res) {
+  const state = await loadExchange()
+  if (state.names.length < 2) {
+    json(res, 409, { error: 'Add at least two names for an exchange gift.' })
+    return
+  }
+
+  state.confirmed = true
+  state.pairs = null
+  state.at = null
+  state.visible = false
+  state.shownAt = 0
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function startExchange(req, res) {
+  const state = await loadExchange()
+  if (!state.confirmed) {
+    json(res, 409, { error: 'Confirm the exchange list first.' })
+    return
+  }
+  if (state.names.length < 2) {
+    json(res, 409, { error: 'At least two names are needed.' })
+    return
+  }
+
+  const at = Date.now()
+  state.pairs = makePairs(state.names)
+  state.at = at
+  state.visible = true
+  state.shownAt = at
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function clearExchange(req, res) {
+  const state = await loadExchange()
+  // Hiding keeps the pairings, so the admin can put them back on the screen.
+  state.visible = false
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function showExchange(req, res) {
+  const state = await loadExchange()
+  if (!state.pairs?.length) {
+    json(res, 409, { error: 'Start the exchange gift first.' })
+    return
+  }
+
+  // Replay the shuffle on the big screen and take it back from the dip.
+  state.at = Date.now()
+  state.visible = true
+  state.shownAt = state.at
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function resetExchange(req, res) {
+  const state = await loadExchange()
+  // The pairings are thrown away; the confirmed list stays for another draw.
+  state.pairs = null
+  state.at = null
+  state.visible = false
+  state.shownAt = 0
+  state.rev += 1
+  await saveExchange()
+  publishExchange()
+  json(res, 200, { exchange: publicExchange() })
+}
+
+async function hideRaffleWinner(req, res) {
+  const state = await loadRaffle()
+  // The winner is only taken off the screen; it stays in the state.
+  if (state.winner) state.hidden = true
+  state.rev += 1
+  await saveRaffle()
+  publishRaffle()
+  json(res, 200, { raffle: publicRaffle() })
+}
+
+async function showRaffleWinner(req, res) {
+  const state = await loadRaffle()
+  if (!state.winner) {
+    json(res, 409, { error: 'Nobody has been drawn yet.' })
+    return
+  }
+
+  // Put the winner back up, taking the screen back from the exchange pairings.
+  state.hidden = false
+  state.shownAt = Date.now()
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
   json(res, 200, { raffle: publicRaffle() })
@@ -329,12 +636,15 @@ async function resetRaffle(req, res) {
   const state = await loadRaffle()
 
   state.winner = null
+  state.hidden = false
+  state.shownAt = 0
   if (body.newRound === true) {
     // Everyone goes back into the dip and the bin starts empty again.
     state.names = [...new Set([...state.names, ...state.drawn])]
     state.drawn = []
   }
 
+  state.rev += 1
   await saveRaffle()
   publishRaffle()
   json(res, 200, { raffle: publicRaffle() })
@@ -440,6 +750,9 @@ async function streamEvents(req, res, url) {
 
   const currentRaffle = await loadRaffle()
   res.write(`data: ${JSON.stringify({ type: 'raffle', raffle: currentRaffle })}\n\n`)
+
+  const currentExchange = await loadExchange()
+  res.write(`data: ${JSON.stringify({ type: 'exchange', exchange: currentExchange })}\n\n`)
 
   clients.set(res, owner)
   const heartbeat = setInterval(() => res.write(': ping\n\n'), 20000)
@@ -557,6 +870,11 @@ async function handle(req, res) {
     return
   }
 
+  if (pathname === '/api/raffle/draft' && req.method === 'POST') {
+    await saveRaffleDraft(req, res)
+    return
+  }
+
   if (pathname === '/api/raffle/confirm' && req.method === 'POST') {
     await confirmRaffle(req, res)
     return
@@ -579,6 +897,60 @@ async function handle(req, res) {
 
   if (pathname === '/api/raffle/reset' && req.method === 'POST') {
     await resetRaffle(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/hide' && req.method === 'POST') {
+    await hideRaffleWinner(req, res)
+    return
+  }
+
+  if (pathname === '/api/raffle/show' && req.method === 'POST') {
+    await showRaffleWinner(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange') {
+    if (req.method === 'GET') {
+      await loadExchange()
+      json(res, 200, { exchange: publicExchange() })
+      return
+    }
+    if (req.method === 'PUT') {
+      await setExchangeNames(req, res)
+      return
+    }
+    json(res, 405, { error: 'Method not allowed' })
+    return
+  }
+
+  if (pathname === '/api/exchange/draft' && req.method === 'POST') {
+    await saveExchangeDraft(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/confirm' && req.method === 'POST') {
+    await confirmExchange(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/start' && req.method === 'POST') {
+    await startExchange(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/clear' && req.method === 'POST') {
+    await clearExchange(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/show' && req.method === 'POST') {
+    await showExchange(req, res)
+    return
+  }
+
+  if (pathname === '/api/exchange/reset' && req.method === 'POST') {
+    await resetExchange(req, res)
     return
   }
 

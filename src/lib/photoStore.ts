@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { deviceId } from './deviceId'
+import { onStreamMessage } from './eventStream'
 
 /**
  * Photos are stored as files by the little server in `server/index.mjs`, so
@@ -27,32 +29,9 @@ let status: PhotoStatus = 'loading'
 let started = false
 let retry: number | null = null
 let poll: number | null = null
-let source: EventSource | null = null
 
 /** How often to fall back to polling when the event stream is not delivering. */
 const POLL_INTERVAL = 6000
-
-const OWNER_KEY = 'liwanag.photo-owner'
-
-/**
- * An anonymous per-browser id. The server records it with every upload and
- * refuses deletes from any other device, so nobody can remove someone else's
- * photo. Clearing site data makes this browser a new device.
- */
-const deviceId = (() => {
-  try {
-    const saved = window.localStorage.getItem(OWNER_KEY)
-    if (saved) return saved
-    const created =
-      typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `dev-${Date.now()}-${Math.random().toString(16).slice(2)}`
-    window.localStorage.setItem(OWNER_KEY, created)
-    return created
-  } catch {
-    return 'unknown-device'
-  }
-})()
 
 const ownerHeaders = { 'x-photo-owner': deviceId }
 
@@ -126,34 +105,18 @@ function startPolling() {
   }, POLL_INTERVAL)
 }
 
+/** Photos arrive on the tab's single shared event stream. */
 function connect() {
-  source?.close()
-  source = new EventSource(`/api/events?owner=${encodeURIComponent(deviceId)}`)
-
-  source.onmessage = (event) => {
-    let message: { type?: string; photos?: Photo[]; photo?: Photo; id?: string }
-    try {
-      message = JSON.parse(event.data)
-    } catch {
-      return
-    }
-
+  onStreamMessage((message) => {
     if (message.type === 'photos' && Array.isArray(message.photos)) {
-      setPhotos(message.photos)
+      setPhotos(message.photos as Photo[])
     } else if (message.type === 'added' && message.photo) {
-      const photo = message.photo
+      const photo = message.photo as Photo
       setPhotos([...photos.filter((item) => item.id !== photo.id), photo])
-    } else if (message.type === 'removed' && message.id) {
+    } else if (message.type === 'removed' && typeof message.id === 'string') {
       setPhotos(photos.filter((item) => item.id !== message.id))
     }
-  }
-
-  source.onerror = () => {
-    // EventSource reconnects on its own; a full reload covers a server restart.
-    if (source?.readyState === EventSource.CLOSED) {
-      window.setTimeout(connect, 3000)
-    }
-  }
+  })
 }
 
 function start() {
